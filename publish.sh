@@ -48,7 +48,8 @@ if [[ -n "$found" ]]; then
 fi
 
 mkdir "$tmp/data"
-cp site/index.html site/style.css site/app.js "$tmp/"
+cp site/*.html site/*.css site/*.js "$tmp/"
+[[ -d site/fonts ]] && cp -R site/fonts "$tmp/"
 cp site/data/*.js "$tmp/data/"
 touch "$tmp/.nojekyll"          # plain files, no Jekyll build
 g add -A

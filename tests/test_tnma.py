@@ -79,7 +79,22 @@ def test_whole_pipeline(tmp_path):
     assert con.execute("SELECT dup_of FROM articles WHERE id='id2'").fetchone()[0] == "id1"
     assert dict(con.execute("SELECT id, topic FROM articles"))["id3"] == "sports"
     out = {p.name for p in (tmp_path / "site" / "data").iterdir()}
-    assert {"meta.js", "daily.js", "entities.js", "stories.js", "articles-2026-12-20.js"} == out
+    assert {"meta.js", "daily.js", "pairs.js", "entities.js", "stories.js", "articles-2026-12-20.js"} == out
     js = (tmp_path / "site/data/articles-2026-12-20.js").read_text()
     assert "itfaiyeci" not in js                                     # no article text on the page
+    f = tmp_path / "in/turkey/raw/a_tr/2026-12-20.jsonl"             # an article deleted from the crawl
+    f.write_text("\n".join(x for x in f.read_text().splitlines() if '"id3"' not in x) + "\n")
+    ingest.run(con, cfg, tmp_path, E, quiet)
+    assert {r[0] for r in con.execute("SELECT id FROM articles")} == {"id1", "id2", "id4", "id5"}
     assert "itfaiyeci" not in (tmp_path / "d/a.db").read_bytes().decode("utf-8", "ignore")
+
+
+def test_everything_tracked_is_on_the_map():
+    from tnma.export import COUNTRY_ISO, REGIONS
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "site/map.js").read_text(encoding="utf-8")
+    world = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    countries = yaml.safe_load((root / "entities.yaml").read_text(encoding="utf-8"))["countries"]
+    assert set(countries) == set(COUNTRY_ISO)
+    assert set(COUNTRY_ISO.values()) <= {c[0] for c in world["countries"]}
+    assert set(REGIONS) <= set(world["regions"])

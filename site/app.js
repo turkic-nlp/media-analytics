@@ -1,6 +1,6 @@
 "use strict";
 /* Turkic News Media Analytics: static page, no libraries. Python writes compact daily counts to data/*.js;
-   filtering, shares, trends and search are computed here in the browser. */
+   filtering, shares, trends and search are computed here in the browser. map.js holds the country shapes. */
 const TNMA = { d: {}, wait: {}, put(k, v) { this.d[k] = v; } };
 function load(name) {                       // <script> instead of fetch(): also works from file://
   if (name in TNMA.d) return Promise.resolve(TNMA.d[name]);
@@ -8,7 +8,7 @@ function load(name) {                       // <script> instead of fetch(): also
     const s = document.createElement("script");
     s.src = "data/" + name + ".js?v=" + (TNMA.d.meta ? encodeURIComponent(TNMA.d.meta.generated) : Date.now());
     s.onload = () => ok(TNMA.d[name]);
-    s.onerror = () => { delete TNMA.wait[name]; bad(new Error("Could not load data/" + name + ".js")); };
+    s.onerror = () => { delete TNMA.wait[name]; bad(new Error("Could not load data/" + name + ".js. Check the connection and reload.")); };
     document.head.append(s);
   });
 }
@@ -17,208 +17,378 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "#";
 const fmt = n => Math.round(n).toLocaleString("en");
 const pct = (x, d = 0) => (100 * x).toFixed(d) + "%";
+const share = x => x >= .1 ? pct(x) : x >= .001 || !x ? pct(x, 1) : "<0.1%";
 const sum = a => a.reduce((x, y) => x + y, 0);
-const TOPIC = { politics: "Politics", economy: "Economy", world: "World", society: "Society", incidents: "Crime & accidents", sports: "Sports", culture: "Culture", science_tech: "Science & tech", health: "Health", education: "Education", lifestyle: "Lifestyle", entertainment: "Entertainment" };
-const TYPE = { people: "People", countries: "Countries", places: "Regions & places", organisations: "Organisations", sport: "Sport" };
-let M, S = { tab: "overview", days: 7, region: -1, topic: -2, story: null, minReg: 2, sort: "size", q: "", names: null, ntype: "people", aq: "", shown: 40 };
+const plural = (n, w) => fmt(n) + " " + (n === 1 ? w : w.endsWith("y") ? w.slice(0, -1) + "ies" : w + "s");
+const add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+const TOPIC = { politics: "Politics", economy: "Economy", world: "World", society: "Society", incidents: "Crime, accidents", sports: "Sports", culture: "Culture", science_tech: "Science, tech", health: "Health", education: "Education", lifestyle: "Lifestyle", entertainment: "Entertain\u00adment" };
+const TYPE = { people: "People", countries: "Countries", places: "Regions and places", organisations: "Organisations", sport: "Sport" };
+/* The country a region belongs to, left out of the map unless asked for: every outlet writes most about home. */
+const HOME = { turkey: ["Türkiye"], azerbaijan: ["Azerbaijan"], kazakhstan: ["Kazakhstan"], uzbekistan: ["Uzbekistan"], karakalpakstan: ["Uzbekistan"], kyrgyzstan: ["Kyrgyzstan"], turkmenistan: ["Turkmenistan"], southern_azerbaijan: ["Iran"], uyghur: ["China"], gagauzia: ["Moldova"], crimea: ["Ukraine", "Russia"] };
+const TABS = ["overview", "stories", "names", "articles", "about"], BASE = 28;
+let M, L, FIRST, homes;
+const S = { tab: "overview", end: 0, days: 7, region: -1, topic: -2, story: null, country: -1, names: null,
+  map: "covered", eur: innerWidth < 640, home: false, minReg: 2, sort: "size", q: "", ntype: "people", nq: "", aq: "", shown: 40 };
 
 const iso = i => { const d = new Date(M.day0 + "T00:00Z"); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); };
 const idx = d => Math.round((new Date(d + "T00:00Z") - new Date(M.day0 + "T00:00Z")) / 864e5);
-const nice = i => new Date(iso(i) + "T00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const dfmt = (i, o) => new Date(iso(i) + "T00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
+const nice = i => dfmt(i, { day: "numeric", month: "short" });
+const longDay = i => dfmt(i, { weekday: "long", day: "numeric", month: "long" });
+function span(a, b, month = "short", year = false) {
+  const y = year ? " " + iso(b).slice(0, 4) : "", m = i => dfmt(i, { month }), d = i => +iso(i).slice(8);
+  if (a === b) return `${d(a)} ${m(a)}${y}`;
+  return iso(a).slice(0, 7) === iso(b).slice(0, 7) ? `${d(a)}–${d(b)} ${m(b)}${y}` : `${d(a)} ${m(a)} – ${d(b)} ${m(b)}${y}`;
+}
 const topicName = t => t < 0 ? "Unclassified" : TOPIC[M.topics[t]] || M.topics[t];
-const lastIdx = () => idx(M.last);
-const from = () => lastIdx() - S.days + 1;
+const plainTopic = t => topicName(t).replace("\u00ad", "");
+const from = () => Math.max(0, S.end - S.days + 1);
+const srcName = s => M.sources[s][1].replace(/ — .*$/, "");
+const srcRegion = s => M.sources[s][2];
+const narrow = () => innerWidth <= 640, stacked = () => innerWidth <= 1000;
+const mainW = () => Math.min(1240, document.documentElement.clientWidth) - (narrow() ? 32 : 48);
 
-/* ---------- hash state, so views can be linked ---------- */
+/* ---------- the address holds the view, so it can be shared ---------- */
 function readHash() {
   const [tab, q] = location.hash.slice(1).split("?"), p = new URLSearchParams(q || "");
-  S.tab = ["overview", "stories", "names", "articles", "about"].includes(tab) ? tab : "overview";
-  S.days = [7, 14, 30].includes(+p.get("days")) ? +p.get("days") : 7;
   const int = (k, lo, hi, def) => { const v = p.has(k) ? +p.get(k) : NaN; return Number.isInteger(v) && v >= lo && v < hi ? v : def; };
+  S.tab = TABS.includes(tab) ? tab : "overview";
+  S.days = int("days", 1, L - FIRST + 2, 7);
+  const e = /^\d{4}-\d\d-\d\d$/.test(p.get("end")) ? idx(p.get("end")) : L;
+  S.end = e >= FIRST && e <= L ? e : L;
   S.region = int("region", 0, M.regions.length, -1);
   S.topic = int("topic", -1, M.topics.length, -2);
+  S.country = int("country", 0, M.entities.length, -1);
+  if (S.country >= 0 && !M.iso[S.country]) S.country = -1;
   S.story = p.get("story");
-  if (p.has("names")) S.names = p.get("names").split(".").map(Number).filter(n => M.entities[n]).slice(0, 3);
+  if (p.has("names")) S.names = [...new Set(p.get("names").split(".").map(Number))].filter(n => M.entities[n]).slice(0, 3);
 }
 function hash(tab = S.tab, over = {}) {
   const s = { ...S, ...over }, p = new URLSearchParams();
   if (s.days !== 7) p.set("days", s.days);
+  if (s.end !== L) p.set("end", iso(s.end));
   if (s.region >= 0) p.set("region", s.region);
   if (s.topic > -2) p.set("topic", s.topic);
-  if (tab === "stories" && s.story) p.set("story", s.story);
+  if (tab === "overview" && s.country >= 0) p.set("country", s.country);
   if (tab === "names" && s.names?.length) p.set("names", s.names.join("."));
+  if (s.story) p.set("story", s.story);
   return "#" + tab + (String(p) ? "?" + p : "");
 }
 const go = (tab, over) => { const h = hash(tab, over); if (h === location.hash) render(); else location.hash = h; };
 
 /* ---------- tooltip ---------- */
 const tip = $("#tip");
-function showTip(e, text) {
+function showTip(x, y, text) {
   tip.textContent = text; tip.hidden = false;
   const r = tip.getBoundingClientRect();
-  tip.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, e.clientX + 12)) + "px";
-  tip.style.top = (e.clientY + r.height + 24 > innerHeight ? e.clientY - r.height - 12 : e.clientY + 16) + "px";
+  tip.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, x + 14)) + "px";
+  tip.style.top = (y + r.height + 24 > innerHeight ? y - r.height - 12 : y + 18) + "px";
 }
-addEventListener("pointermove", e => { const t = e.target.closest?.("[data-tip]"); if (t) showTip(e, t.dataset.tip); else tip.hidden = true; });
+addEventListener("pointermove", e => { const t = e.target.closest?.("[data-tip]"); if (t) showTip(e.clientX, e.clientY, t.dataset.tip); else tip.hidden = true; });
+addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
 
-/* ---------- counts from the daily table: rows are [day, source, topic, n] ---------- */
+/* ---------- counting: daily rows are [day, source, topic, n], entity rows [day, entity, region, n] ---------- */
 function count(a, b, key, { region = S.region, topic = S.topic } = {}) {
   const out = new Map();
   for (const [d, s, t, n] of TNMA.d.daily) {
-    if (d < a || d > b || (region >= 0 && M.sources[s][2] !== region) || (topic > -2 && t !== topic)) continue;
-    const k = key(d, s, t); out.set(k, (out.get(k) || 0) + n);
+    if (d < a || d > b || (region >= 0 && srcRegion(s) !== region) || (topic > -2 && t !== topic)) continue;
+    add(out, key(d, s, t), n);
   }
   return out;
 }
+const byRegion = (a, b) => count(a, b, (d, s) => srcRegion(s), { region: -1, topic: -2 });
+/* Share of articles that mention a name, region by region and then averaged with fixed weights:
+   otherwise a day with many Turkish articles would look like a trend. */
+function mentions(a, b) {
+  const tot = byRegion(a, b), m = new Map();
+  for (const [d, e, r, n] of TNMA.d.entities) if (d >= a && d <= b) { if (!m.has(e)) m.set(e, new Map()); add(m.get(e), r, n); }
+  return { tot, m, share(e, w, skip) { let s = 0, k = 0; for (const [r, x] of w) if (tot.get(r) && !skip?.(r, e)) { s += x * Math.min(1, (m.get(e)?.get(r) || 0) / tot.get(r)); k += x; } return k ? s / k : 0; } };
+}
+const atHome = (r, e) => homes[r].has(e);
+/* One row per name: articles, share, and change in share against the four weeks before. */
+function table(skip) {
+  const a = from(), b = S.end, now = mentions(a, b), was = mentions(a - BASE, a - 1);
+  const w = S.region >= 0 ? new Map([[S.region, 1]]) : now.tot;
+  const w2 = new Map([...w].filter(([r]) => now.tot.get(r) >= 60 && was.tot.get(r) >= 300));
+  return M.entities.map(([name, type], e) => {
+    let n = 0; for (const [r, k] of now.m.get(e) || []) if (w.has(r) && !skip?.(r, e)) n += k;
+    const cmp = [...w2.keys()].some(r => !skip?.(r, e));
+    return { e, name, type, n, x: now.share(e, w, skip), d: cmp ? now.share(e, w2, skip) - was.share(e, w2, skip) : null };
+  });
+}
+/* share per day, for lines */
+function series(e, a, b, skip) {
+  const w = S.region >= 0 ? new Map([[S.region, 1]]) : byRegion(a, b), tot = new Map(), hit = new Map();
+  for (const [d, s, , n] of TNMA.d.daily) if (d >= a && d <= b) add(tot, d * 100 + srcRegion(s), n);
+  for (const [d, x, r, n] of TNMA.d.entities) if (x === e && d >= a && d <= b) add(hit, d * 100 + r, n);
+  return Array.from({ length: b - a + 1 }, (_, k) => { let s = 0, q = 0; for (const [r, x] of w) { const t = tot.get((a + k) * 100 + r); if (t && !skip?.(r, e)) { s += x * Math.min(1, (hit.get((a + k) * 100 + r) || 0) / t); q += x; } } return q ? s / q : 0; });
+}
+function delta(d) {
+  if (d === null || d === undefined) return `<span class="muted" data-tip="Too few earlier articles to compare with">n/a</span>`;
+  const v = Math.abs(100 * d), up = d > 0;
+  return v < .05 ? `<span class="muted">0.0</span>` : `<span class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${v.toFixed(1)}</span>`;
+}
+const row = (o) => `<li><button type="button" class="rb${o.on ? " on" : ""}" ${o.attr}${o.on !== undefined ? ` aria-pressed="${!!o.on}"` : ""} data-tip="${esc(o.tip)}"><span>${esc(o.name)}</span><span class="v">${o.v}</span>${o.d !== undefined ? `<span class="d">${o.d}</span>` : "<span></span>"}<u><i style="width:${(100 * o.w).toFixed(1)}%"></i></u></button></li>`;
 
 /* ---------- charts ---------- */
-const chartW = () => Math.max(300, Math.min(1100, document.documentElement.clientWidth - 60));   // text stays 12px
-function columns(vals, i0, label) {
-  const W = chartW(), H = 200, L = 44, B = 24, T = 8, w = (W - L) / vals.length, max = niceMax(Math.max(1, ...vals));
-  const y = v => T + (H - T - B) * (1 - v / max), every = Math.ceil(vals.length / (W < 600 ? 4 : 10));
+function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].map(k => k * p).find(x => x >= v * .999); }
+function strip(W, H) {                      // articles per day, doubles as the date picker
+  const n = L - FIRST + 1, day = count(FIRST, L, d => d), max = Math.max(1, ...day.values()), w = W / n, B = 20, a = from();
   let g = "";
-  for (const f of [0, .5, 1]) g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 8}" y="${y(max * f) + 4}" text-anchor="end">${fmt(max * f)}</text>`;
-  vals.forEach((v, k) => {
-    const bw = Math.min(w - 2, 48), x = L + k * w + (w - bw) / 2, h = y(0) - y(v), r = Math.min(4, h, bw / 2);
-    if (h > 0) g += `<path fill="var(--s1)" d="M${x},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z"/>`;
-    if (k % every === 0) g += `<text x="${L + k * w + w / 2}" y="${H - 6}" text-anchor="middle">${nice(i0 + k)}</text>`;
-    g += `<rect x="${L + k * w}" y="${T}" width="${w}" height="${H - T - B}" fill="transparent" data-tip="${nice(i0 + k)}: ${fmt(v)} articles"/>`;
-  });
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
+  for (let k = 0; k < n; k++) {
+    const i = FIRST + k, v = day.get(i) || 0, h = v ? Math.max(2, (H - B - 4) * v / max) : 0, on = i >= a && i <= S.end;
+    g += `<rect class="c${on ? " on" : ""}" x="${(k * w + 1).toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${Math.max(1, w - 2).toFixed(1)}" height="${h.toFixed(1)}"/>`;
+    if (+iso(i).slice(8) === 1 || k === 0 && +iso(i).slice(8) < 22) g += `<text x="${(k * w + 1).toFixed(1)}" y="${H - 5}">${dfmt(i, { month: "long" })}</text>`;
+    g += `<rect x="${(k * w).toFixed(1)}" y="0" width="${w.toFixed(2)}" height="${H}" fill="transparent" data-tip="${esc(longDay(i))}\n${plural(v, "article")}${i === L ? "\nStill being collected" : ""}"/>`;
+  }
+  return `<svg class="strip" id="strip" viewBox="0 0 ${W} ${H}" role="img" aria-label="Articles per day since ${nice(FIRST)}"><line class="grid" x1="0" x2="${W}" y1="${H - B}" y2="${H - B}"/>${g}</svg>`;
 }
-function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
-function lines(series, i0) {
-  const n = series[0].v.length, W = chartW(), H = 240, L = 48, B = 24, T = 10;
-  const mx = Math.max(.001, ...series.flatMap(s => s.v)), max = niceMax(mx * 100) / 100;
-  const x = k => L + (W - L - 10) * (n < 2 ? .5 : k / (n - 1)), y = v => T + (H - T - B) * (1 - v / max), every = Math.ceil(n / (W < 600 ? 4 : 10));
+function lines(ser, i0, W, H = 230) {
+  const n = ser[0].v.length, T = 10, B = 24, L0 = 44, mx = Math.max(.001, ...ser.flatMap(s => s.v)), max = niceMax(mx * 100) / 100;
+  const x = k => L0 + (W - L0 - 8) * (n < 2 ? .5 : k / (n - 1)), y = v => T + (H - T - B) * (1 - v / max), every = Math.ceil(n / Math.max(2, Math.floor(W / 90)));
   let g = "";
-  for (const f of [0, .5, 1]) g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 8}" y="${y(max * f) + 4}" text-anchor="end">${pct(max * f, max < .1 ? 1 : 0)}</text>`;
-  series.forEach((s, j) => {
-    g += `<polyline fill="none" stroke="var(--s${j + 1})" stroke-width="2" stroke-linejoin="round" points="${s.v.map((v, k) => x(k).toFixed(1) + "," + y(v).toFixed(1)).join(" ")}"/>`;
-    g += `<circle cx="${x(n - 1)}" cy="${y(s.v[n - 1])}" r="4" fill="var(--s${j + 1})" stroke="var(--card)" stroke-width="2"/>`;
+  for (const f of [0, .5, 1]) g += `<line class="grid" x1="${L0}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L0 - 8}" y="${y(max * f) + 4}" text-anchor="end">${f ? pct(max * f, Number.isInteger(+(max * f * 100).toFixed(6)) ? 0 : 1) : "0"}</text>`;
+  const a = from(); if (S.days < n) g += `<rect x="${x(Math.max(0, a - i0))}" y="${T}" width="${Math.max(3, x(S.end - i0) - x(Math.max(0, a - i0)))}" height="${H - T - B}" fill="var(--soft)"/>`;
+  if (ser.length === 1) g += `<path fill="var(--s1)" fill-opacity=".1" d="M${x(0)},${y(0)}${ser[0].v.map((v, k) => `L${x(k).toFixed(1)},${y(v).toFixed(1)}`).join("")}L${x(n - 1)},${y(0)}Z"/>`;
+  ser.forEach((s, j) => {
+    g += `<polyline fill="none" stroke="var(--s${j + 1})" stroke-width="2" stroke-linejoin="round" points="${s.v.map((v, k) => x(k).toFixed(1) + "," + y(v).toFixed(1)).join(" ")}"/><circle cx="${x(n - 1)}" cy="${y(s.v[n - 1])}" r="4" fill="var(--s${j + 1})" stroke="var(--page)" stroke-width="2"/>`;
   });
   for (let k = 0; k < n; k++) {
-    if (k % every === 0) g += `<text x="${x(k)}" y="${H - 6}" text-anchor="middle">${nice(i0 + k)}</text>`;
-    const w = (W - L) / n;
-    g += `<rect x="${x(k) - w / 2}" y="${T}" width="${w}" height="${H - T - B}" fill="transparent" data-tip="${esc(nice(i0 + k) + "\n" + series.map(s => s.name + ": " + pct(s.v[k], 1)).join("\n"))}"/>`;
+    if (k % every === 0 && x(k) < W - 24) g += `<text x="${x(k)}" y="${H - 6}" text-anchor="middle">${nice(i0 + k)}</text>`;
+    const w = (W - L0) / n;
+    g += `<rect x="${(x(k) - w / 2).toFixed(1)}" y="${T}" width="${w.toFixed(1)}" height="${H - T - B}" fill="transparent" data-tip="${esc(nice(i0 + k) + "\n" + ser.map(s => s.name + ": " + pct(s.v[k], 1)).join("\n"))}"/>`;
   }
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of articles per day for ${esc(series.map(s => s.name).join(", "))}">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of articles per day for ${esc(ser.map(s => s.name).join(", "))}">${g}</svg>`;
 }
-const bars = (rows, tot) => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, n, t]) => `<div class="bar" data-tip="${esc(t || l + ": " + fmt(n) + " articles, " + pct(n / tot, 1))}"><span>${esc(l)}</span><span><i style="width:${100 * n / m}%"></i></span><span>${pct(n / tot, n / tot < .1 ? 1 : 0)}</span></div>`).join(""); };
+
+/* ---------- world map ---------- */
+const EUR = [368, 40, 420, 206], BIN = [.002, .005, .01, .03], bin = x => { let k = 0; while (k < BIN.length && x >= BIN[k]) k++; return k; };
+function mapSvg(W, rows) {
+  const vb = S.eur ? EUR : [8, 26, 984, 456], k = vb[2] / W, H = W * vb[3] / vb[2];
+  const by = new Map(rows.map(r => [M.iso[r.e], r])), inside = (x, y) => x > vb[0] + 8 * k && x < vb[0] + vb[2] - 8 * k && y > vb[1] + 12 * k && y < vb[1] + vb[3] - 6 * k;
+  const boxes = [], discs = [], label = (x, y, t, dy = 4, own = null) => {
+    const w = t.length * 6.9 * k, h = 15 * k; let X = Math.max(vb[0] + w / 2 + 3 * k, Math.min(vb[0] + vb[2] - w / 2 - 3 * k, x)), b = [X - w / 2, y + dy * k - 11 * k, X + w / 2, y + dy * k + 4 * k];
+    if (!inside(x, y) || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) || discs.some(o => o !== own && b[0] < o[0] + o[2] && b[2] > o[0] - o[2] && b[1] < o[1] + o[2] && b[3] > o[1] - o[2])) return "";
+    boxes.push(b); return `<text x="${X.toFixed(1)}" y="${(y + dy * k).toFixed(1)}" text-anchor="middle" style="font-size:${(12.5 * k).toFixed(2)}px;stroke-width:${(3 * k).toFixed(2)}px">${esc(t)}</text>`;
+  };
+  let g = "", t = "", sel = "";
+  const cov = S.map === "covered";
+  for (const [id, name, d] of MAP.countries) {
+    const r = by.get(id);
+    if (!cov || !r) { g += `<path d="${d}"${cov ? ` data-tip="${esc(name)}\nNot tracked"` : ""}/>`; continue; }
+    const home = !S.home && S.region >= 0 && atHome(S.region, r.e), c = home ? "home" : r.x > 0 ? "b" + bin(r.x) : "";
+    const p = `<path class="${c}${S.country === r.e ? " sel" : ""}" d="${d}" data-c="${r.e}" data-tip="${esc(r.name)}\n${home ? "Home country, left out" : r.n ? `${share(r.x)} of articles, ${fmt(r.n)} in all` : "No mentions"}"/>`;
+    if (S.country === r.e) sel = p; else g += p;
+  }
+  if (cov) {
+    const pos = new Map(MAP.countries.map(c => [c[0], c]));
+    const top = rows.filter(r => r.x > 0).sort((x, y) => y.x - x.x).slice(0, narrow() ? 5 : S.eur ? 12 : 9);
+    if (S.country >= 0) { const r = rows.find(r => r.e === S.country); if (r) top.unshift(r); }
+    for (const r of new Set(top)) { const c = pos.get(M.iso[r.e]); if (c) t += label(c[3], c[4], r.name); }
+  } else {
+    const n = count(from(), S.end, (d, s) => srcRegion(s), { region: -1 }), mx = Math.max(1, ...n.values());
+    const R = [...n].sort((x, y) => y[1] - x[1]);
+    for (const [r, v] of R) {
+      const [x, y] = MAP.regions[M.regionIds[r]] || []; if (!x) continue;
+      const q = Math.max(4, (narrow() ? 24 : 34) * Math.sqrt(v / mx)) * k;
+      g += `<circle class="${S.region === r ? "sel" : ""}" cx="${x}" cy="${y}" r="${q.toFixed(2)}" data-region="${r}" data-tip="${esc(M.regions[r])}\n${plural(v, "article")}"/>`;
+      discs.push([x, y, q, M.regions[r].replace(" (Iran)", "")]);
+    }
+    for (const o of discs) {                // below, above, right or left, whichever is free
+      const [x, y, q, l] = o, side = q + l.length * 3.45 * k + 4 * k;
+      t += label(x, y + q, l, 13, o) || label(x, y - q, l, -6, o) || label(x + side, y, l, 4, o) || label(x - side, y, l, 4, o);
+    }
+  }
+  return `<svg class="map" id="map" viewBox="${vb.join(" ")}" style="aspect-ratio:${W}/${Math.round(H)}" role="img" aria-label="${cov ? "World map of the countries named in the news" : "Map of the regions the news comes from"}. The list beside it holds the same figures."><defs><pattern id="hatch" width="${4 * k}" height="${4 * k}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${4 * k}" height="${4 * k}" fill="var(--none)"/><rect width="${k}" height="${4 * k}" fill="var(--ink2)"/></pattern></defs>${g}${sel}${t}</svg>`;
+}
+function mapSection() {
+  const cov = S.map === "covered", skip = S.home ? null : atHome, rows = table(skip).filter(r => r.type === "countries");
+  const W = Math.round(stacked() ? mainW() : mainW() - 348), who = S.region >= 0 ? M.regions[S.region] : null;
+  const seg = (k, v, l) => `<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${l}</button>`;
+  return `<section><div class="sh"><div><h2>${cov ? who ? `The world as seen from ${esc(who)}` : "The world as these media see it" : "Where the news comes from"}</h2>
+    <p class="note">${cov ? `Share of articles that name each country${S.home ? "" : ", leaving out what each region writes about its own country"}. Select a country for details.${S.topic > -2 ? " The topic filter does not apply here." : ""}` : "Each circle is a region, sized by the number of articles. Select one to see only its media."}</p></div>
+    <div class="seg" role="group" aria-label="What the map shows">${seg("map", "covered", "Countries in the news")}${seg("map", "sources", "Where it comes from")}</div></div>
+    <div class="mapbox"><div>${mapSvg(W, rows)}<div class="key">${cov ? `<div class="ramp">${["<0.2%", "0.2–0.5", "0.5–1", "1–3", "3%+"].map((l, i) => `<span><i style="background:var(--q${i})"></i>${l}</span>`).join("")}</div>${who && !S.home ? `<span class="sw"><i class="hatch"></i>Home</span>` : ""}<label class="check"><input type="checkbox" id="m-home" ${S.home ? "checked" : ""}>Include home country</label>` : ""}
+      <div class="seg" style="margin-left:auto" role="group" aria-label="Map area">${seg("eur", false, "World")}${seg("eur", true, "Eurasia")}</div></div></div>
+    <div class="panel">${cov ? S.country >= 0 ? countryPanel(rows, skip) : countryList(rows) : regionList()}</div></div></section>`;
+}
+function countryList(rows) {
+  const top = rows.filter(r => r.n > 0).sort((x, y) => y.x - x.x).slice(0, 8), mx = top[0]?.x || 1;
+  return `<h3>Most covered countries</h3><p class="note">Share of articles, and change in points against the 4 weeks before.</p><ul class="rows">${top.map(r => row({ name: r.name, v: share(r.x), d: delta(r.d), w: r.x / mx, attr: `data-country="${r.e}"`, tip: `${r.name}: ${plural(r.n, "article")}` })).join("") || `<li class="empty">No country is named in this selection.</li>`}</ul>`;
+}
+function countryPanel(rows, skip) {
+  const r = rows.find(x => x.e === S.country), b = S.end, a = Math.max(0, b - 29), W = stacked() ? mainW() : 312;
+  const m = mentions(from(), b), R = [...m.m.get(r.e) || []].filter(([q]) => m.tot.get(q) >= 20 && (S.home || !atHome(q, r.e))).map(([q, n]) => [q, n / m.tot.get(q), n]).sort((x, y) => y[1] - x[1]).slice(0, 5), mx = R[0]?.[1] || 1;
+  const home = S.region >= 0 && !S.home && atHome(S.region, r.e), st = storiesOf(r.e).slice(0, 3);
+  return `<div class="pt"><h3>${esc(r.name)}</h3><button type="button" class="link" data-country="-1">All countries</button></div>
+    ${home ? `<p class="note">This is the home country of the selected region. Tick “Include home country” to see it.</p>` : `<p class="note">In ${share(r.x)} of articles. ${r.d === null ? "" : `Change ${delta(r.d)} points.`}</p>
+    <div style="margin-top:10px">${lines([{ name: r.name, v: series(r.e, a, b, skip) }], a, W, 130)}</div>`}
+    ${R.length && S.region < 0 ? `<h4>Who writes about it most</h4><ul class="rows">${R.map(([q, v, n]) => row({ name: M.regions[q], v: share(v), w: v / mx, attr: `data-region="${q}"`, tip: `${plural(n, "article")} from ${M.regions[q]}` })).join("")}</ul>` : ""}
+    ${st.length ? `<h4>Stories</h4><ul class="st mini">${st.map(s => storyRow(s, true)).join("")}</ul>` : ""}
+    <p style="margin-top:10px"><button type="button" class="link" data-name="${r.e}">Open ${esc(r.name)} in Names</button></p>`;
+}
+function regionList() {
+  const n = count(from(), S.end, (d, s) => srcRegion(s), { region: -1 }), src = new Map();
+  for (const k of count(from(), S.end, (d, s) => s, { region: -1 }).keys()) add(src, srcRegion(k), 1);
+  const R = [...n].sort((x, y) => y[1] - x[1]), mx = R[0]?.[1] || 1;
+  return `<h3>Regions</h3><p class="note">Articles collected, and active sources.</p><ul class="rows">${R.slice(0, 12).map(([r, v]) => row({ name: M.regions[r], v: fmt(v), d: `<span class="muted">${plural(src.get(r), "source")}</span>`, w: v / mx, on: S.region === r, attr: `data-region="${r}"`, tip: `${M.regions[r]}: ${plural(v, "article")} from ${plural(src.get(r), "source")}` })).join("")}</ul>`;
+}
 
 /* ---------- stories: [id,title,lang,first,last,articles,originals,sources,topic,[region,n,...],[entity...]] ---------- */
-function storyRegions(s) { const o = []; for (let i = 0; i < s[9].length; i += 2) o.push([s[9][i], s[9][i + 1]]); return o; }
+const reach = s => s[9].length / 2, spread = s => reach(s) * 4 + Math.log2(s[6]) * 2;      // wide reach first, then volume
+const storyRegions = s => Array.from({ length: s[9].length / 2 }, (_, i) => [s[9][2 * i], s[9][2 * i + 1]]).sort((x, y) => y[1] - x[1]);
 function pickStories(minReg, q = "") {
   const a = from(), f = fold(q).split(/\s+/).filter(Boolean);
-  return TNMA.d.stories.filter(s => s[4] >= a && s[9].length / 2 >= minReg && (S.topic === -2 || s[8] === S.topic) &&
+  return TNMA.d.stories.filter(s => s[4] >= a && s[3] <= S.end && reach(s) >= minReg && (S.topic === -2 || s[8] === S.topic) &&
     (S.region < 0 || storyRegions(s).some(r => r[0] === S.region)) &&
     (!f.length || (t => f.every(w => t.includes(w)))(fold(s[1] + " " + s[10].map(e => M.entities[e][0]).join(" ")))));
 }
-const spread = s => s[9].length / 2 * 4 + Math.log2(s[6]) * 2;      // wide reach first, then volume
-function storyItem(s) {
-  const open = S.story === s[0];
-  return `<li class="story" data-story="${s[0]}"><button type="button" aria-expanded="${open}" data-open="${s[0]}"><h3 dir="auto">${esc(s[1])}</h3>
-    <div class="meta">${s[3] === s[4] ? nice(s[3]) : nice(s[3]) + " – " + nice(s[4])} · ${esc(topicName(s[8]))} · ${s[5]} articles${s[5] > s[6] ? ` (${s[5] - s[6]} near-copies)` : ""} from ${s[7]} source${s[7] > 1 ? "s" : ""} · headline in ${esc(M.langs[s[2]] || s[2])}</div></button>
-    <div class="chips">${storyRegions(s).map(([r, n]) => `<span class="chip">${esc(M.regions[r])} ${n}</span>`).join("")}${s[10].map(e => `<button class="chip" type="button" data-name="${e}">${esc(M.entities[e][0])}</button>`).join("")}</div>
-    <div class="members" ${open ? "" : "hidden"}></div></li>`;
+const storiesOf = e => pickStories(1).filter(s => s[10].includes(e)).sort((x, y) => spread(y) - spread(x));
+function regionText(s, max = 4) {
+  const r = storyRegions(s), more = r.length - max;
+  return r.slice(0, max).map(x => M.regions[x[0]]).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
-async function openStory(id) {
-  const s = TNMA.d.stories.find(x => x[0] === id), box = document.querySelector(`[data-story="${CSS.escape(id)}"] .members`);
-  if (!s || !box) return;
-  box.hidden = false; box.innerHTML = `<p class="muted">Loading articles…</p>`;
-  try {
-    const days = []; for (let i = s[3]; i <= s[4]; i++) if (M.articleDays.includes(iso(i))) days.push(iso(i));
-    const rows = (await Promise.all(days.map(d => load("articles-" + d)))).flatMap((r, k) => r.filter(a => a[5] === id).map(a => [days[k], a]));
-    const by = new Map(); for (const x of rows) { const r = M.sources[x[1][3]][2]; by.has(r) ? by.get(r).push(x) : by.set(r, [x]); }
-    box.innerHTML = [...by].sort((a, b) => b[1].length - a[1].length).map(([r, xs]) => `<h4>${esc(M.regions[r])}</h4>` + xs.map(([d, a]) => article(d, a)).join("")).join("");
-  } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
-}
-function article(d, a) {
-  const u = safeUrl(a[1]);
-  return `<p dir="auto"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(a[0])}</a> <span class="muted small" dir="ltr">${esc(M.sources[a[3]][1])}, ${a[7] ? "crawled " : ""}${nice(idx(d))}${a[6] ? ", near-copy" : ""}${a[2] ? ` · <a href="https://web.archive.org/web/${a[2]}/${esc(u)}" target="_blank" rel="noopener noreferrer">archived copy</a>` : ""}</span></p>`;
+const storyRow = (s, mini) => `<li><button type="button" data-story="${esc(s[0])}"><h3 dir="auto">${esc(s[1])}</h3><span class="m">${span(s[3], s[4])}, ${mini ? plural(s[5], "article") + " in " + plural(reach(s), "region") : esc(regionText(s))}</span>${mini ? "" : `<span class="k"><b>${fmt(s[5])}</b>articles</span>`}</button></li>`;
+function timeline(list, W) {                // x = first day, lane = topic, size = articles, shade = regions
+  const days = Math.max(7, S.days), a = Math.max(0, S.end - days + 1), n = S.end - a + 1, nar = W < 620, L0 = nar ? 0 : 118, cw = (W - L0) / n;
+  const top = list.slice().sort((x, y) => spread(y) - spread(x)).slice(0, nar ? 40 : 110), mx = Math.max(1, ...top.map(s => s[5]));
+  const rad = s => Math.min(cw * .46, 4 + (nar ? 11 : 17) * Math.sqrt(s[5] / mx)), lanes = [...new Set(top.map(s => s[8]))].sort((x, y) => (x < 0) - (y < 0) || x - y);
+  let y = 26, g = "", c = "";
+  for (let k = 0; k <= n; k++) if (k < n) {
+    if (k % Math.ceil(n / Math.floor((W - L0) / 62)) === 0) g += `<text class="day" x="${L0 + (k + .5) * cw}" y="14" text-anchor="middle" data-day="${a + k}" data-tip="Show only this day">${n <= 8 && !nar ? dfmt(a + k, { weekday: "short", day: "numeric", month: "short" }) : nice(a + k)}</text>`;
+  }
+  let shown = 0; const tails = [];
+  for (const t of lanes) {
+    if (nar) y += 18;
+    const put = [], lane = top.filter(s => s[8] === t).sort((x, z) => z[5] - x[5]); let hmax = nar ? 15 : 19;
+    for (const s of lane) {
+      const r = rad(s), x0 = L0 + (Math.max(s[3], a) - a + .5) * cw, lim = Math.max(0, cw / 2 - r - 1); let ok = null;
+      for (let dy = 0; dy <= 44 && !ok; dy += 3) for (const sy of dy ? [1, -1] : [1]) { for (let dx = 0; dx <= lim && !ok; dx += 4) for (const sx of dx ? [1, -1] : [1]) { const X = x0 + sx * dx, Y = sy * dy; if (put.every(p => Math.hypot(p.X - X, p.Y - Y) >= p.r + r + 1)) { ok = { X, Y, r, s }; break; } } if (ok) break; }
+      if (ok) { put.push(ok); hmax = Math.max(hmax, Math.abs(ok.Y) + r + 5); shown++; }
+    }
+    const mid = y + hmax;
+    g += nar ? `<text x="0" y="${y - 4}" style="fill:var(--ink)">${esc(plainTopic(t))}</text>` : `<text x="0" y="${mid + 4}" style="font-size:13px;fill:var(--ink)">${esc(plainTopic(t))}</text>`;
+    g += `<line class="grid" x1="0" x2="${W}" y1="${y + 2 * hmax}" y2="${y + 2 * hmax}"/>`;
+    for (const { X, Y, r, s } of put) {
+      const q = reach(s), col = `var(--q${q < 2 ? 1 : q < 4 ? 2 : q < 6 ? 3 : 4})`, x2 = L0 + (Math.min(s[4], S.end) - a + .5) * cw;
+      if (x2 > X + r) tails.push([s[0], `<line class="tail" x1="${X.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${(mid + Y).toFixed(1)}" y2="${(mid + Y).toFixed(1)}"/>`]);
+      const tl = tails.at(-1)?.[0] === s[0] ? tails.at(-1)[1] : "";
+      c += `<g>${tl}<circle cx="${X.toFixed(1)}" cy="${(mid + Y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" data-story="${esc(s[0])}" data-tip="${esc(s[1])}\n${span(s[3], s[4])}, ${plural(s[5], "article")} in ${plural(q, "region")}"/></g>`;
+    }
+    y += 2 * hmax;
+  }
+  if (!shown) return "";
+  return `<svg class="tl" viewBox="0 0 ${W} ${y + 2}" role="img" aria-label="Timeline of ${shown} stories. The list below holds the same stories.">${g}${c}</svg>
+    <div class="key"><div class="ramp">${["1 region", "2–3", "4–5", "6+"].map((l, i) => `<span><i style="background:var(--q${i + 1})"></i>${l}</span>`).join("")}</div><span>Larger circles have more articles. Each sits on the day of its first article. Point at one to see how long the story ran.</span></div>`;
 }
 
-/* ---------- names ---------- */
-/* Share of articles that mention a name. Compared region by region and then averaged with fixed
-   weights: otherwise a day with many Turkish articles would look like a trend. */
-function shares(a, b, weights) {
-  const tot = count(a, b, (d, s) => M.sources[s][2], { topic: -2 }), m = new Map();
-  for (const [d, e, r, n] of TNMA.d.entities) if (d >= a && d <= b && tot.get(r)) {
-    if (!m.has(e)) m.set(e, new Map()); const x = m.get(e); x.set(r, (x.get(r) || 0) + n);
+/* ---------- story drawer ---------- */
+let back = null, drawn = null;
+async function drawer() {
+  const box = $("#drawer"), s = S.story && TNMA.d.stories.find(x => x[0] === S.story);
+  if (!s) {
+    if (!box.hidden) { box.hidden = $("#veil").hidden = true; document.body.style.overflow = ""; drawn = null; const b = back && [...document.querySelectorAll("main [data-story]")].find(x => x.dataset.story === back && x.tagName === "BUTTON"); b?.focus({ preventScroll: true }); }
+    return;
   }
-  return { tot, share: (e, wt = weights) => { let s = 0, w = 0; for (const [r, k] of wt) if (tot.get(r)) { s += k * ((m.get(e)?.get(r) || 0) / tot.get(r)); w += k; } return w ? s / w : 0; }, n: e => S.region >= 0 ? m.get(e)?.get(S.region) || 0 : sum([...(m.get(e)?.values() || [])]) };
+  if (drawn === s[0]) return; drawn = back = s[0];
+  const near = s[5] - s[6];
+  box.innerHTML = `<button type="button" class="close" data-close>Close</button><h2 dir="auto">${esc(s[1])}</h2>
+    <p class="muted">${span(s[3], s[4], "long")}. ${plural(s[5], "article")} from ${plural(s[7], "source")} in ${plural(reach(s), "region")}${near ? `, ${near} of them near-copies` : ""}. ${s[8] >= 0 ? "Topic: " + esc(plainTopic(s[8])) + ". " : ""}Headline in ${esc(M.langs[s[2]] || s[2])}.</p>
+    ${s[10].length ? `<div class="drawer"><h4>Names in this story</h4></div><div class="tags">${s[10].map(e => `<button type="button" class="link" data-name="${e}">${esc(M.entities[e][0])}</button>`).join("")}</div>` : ""}<div id="d-body"><p class="empty">Loading articles…</p></div>`;
+  box.hidden = $("#veil").hidden = false; box.scrollTop = 0; document.body.style.overflow = "hidden"; box.focus({ preventScroll: true });
+  let out;
+  try {
+    const days = []; for (let i = s[3]; i <= s[4]; i++) if (M.articleDays.includes(iso(i))) days.push(i);
+    const rows = (await Promise.all(days.map(d => load("articles-" + iso(d))))).flatMap((r, k) => r.filter(a => a[5] === s[0]).map(a => [days[k], a]));
+    if (drawn !== s[0]) return;
+    const by = new Map(); for (const x of rows) { const r = srcRegion(x[1][3]); by.has(r) ? by.get(r).push(x) : by.set(r, [x]); }
+    const G = [...by].sort((x, y) => y[1].length - x[1].length);
+    out = matrix(G, s[3], s[4]) + G.map(([r, xs]) => `<div class="day"><h3>${esc(M.regions[r])}</h3>${xs.map(([d, a]) => article(d, a, true)).join("")}</div>`).join("");
+  } catch (e) { out = `<p class="empty">${esc(e.message)}</p>`; }
+  $("#d-body").innerHTML = out;
 }
-function nameTable() {
-  const b = lastIdx(), a = from(), w = S.region >= 0 ? new Map([[S.region, 1]]) : count(a, b, (d, s) => M.sources[s][2], { topic: -2 });
-  // compare only regions with enough articles in both periods
-  const t0 = count(a, b, (d, s) => M.sources[s][2], { topic: -2 }), t1 = count(a - 28, a - 1, (d, s) => M.sources[s][2], { topic: -2 });
-  const w2 = new Map([...w].filter(([r]) => t0.get(r) >= 100 && t1.get(r) >= 300));
-  const now = shares(a, b, w), was = shares(a - 28, a - 1, w2);
-  return M.entities.map(([name, type], e) => { const x = now.share(e), d = w2.size ? now.share(e, w2) - was.share(e) : null; return { e, name, type, n: now.n(e), x, d }; }).filter(r => r.n > 0);
+function matrix(G, a, b) {                  // which region reported on which day
+  if (G.length < 2 && a === b) return "";
+  const W = Math.min(556, innerWidth - 32), L0 = Math.min(170, W * .4), n = b - a + 1, cw = Math.min(70, (W - L0) / n), h = 26, mx = Math.max(...G.flatMap(([, x]) => { const c = new Map(); x.forEach(([d]) => add(c, d, 1)); return [...c.values()]; }));
+  let g = "", every = Math.ceil(n / Math.max(1, Math.floor((W - L0) / 52)));
+  for (let k = 0; k < n; k += every) g += `<text x="${L0 + (k + .5) * cw}" y="12" text-anchor="middle">${nice(a + k)}</text>`;
+  G.forEach(([r, x], j) => {
+    const c = new Map(), y = 34 + j * h; x.forEach(([d]) => add(c, d, 1));
+    g += `<text x="0" y="${y + 4}" style="font-size:13px;fill:var(--ink)">${esc(M.regions[r])}</text><line class="grid" x1="${L0}" x2="${L0 + n * cw}" y1="${y}" y2="${y}"/>`;
+    for (const [d, v] of c) g += `<circle cx="${L0 + (d - a + .5) * cw}" cy="${y}" r="${Math.min(cw / 2, 3.5 + 7.5 * Math.sqrt(v / mx)).toFixed(1)}" fill="var(--s1)" data-tip="${esc(M.regions[r])}, ${nice(d)}\n${plural(v, "article")}"/>`;
+  });
+  return `<div class="drawer"><h4>Who reported it, and when</h4></div><svg width="${W}" viewBox="0 0 ${W} ${34 + G.length * h}" role="img" aria-label="Articles per region and day">${g}</svg>`;
 }
-const change = r => { if (r.d === null) return `<span class="muted" title="Too few articles in the earlier period">–</span>`; const t = (r.d >= 0 ? "+" : "−") + Math.abs(100 * r.d).toFixed(1); return `${r.d >= .0005 ? "▲ " : r.d <= -.0005 ? "▼ " : ""}${t}`; };
+function article(d, a, inDrawer) {
+  const u = safeUrl(a[1]), ext = `target="_blank" rel="noopener noreferrer"`;
+  return `<div class="ar"><span class="s">${esc(srcName(a[3]))}${inDrawer ? ", " + nice(d) : ""}${a[7] ? `<span data-tip="This page carries no publication date"> (collected)</span>` : ""}</span><a class="t" dir="auto" href="${esc(u)}" ${ext}>${esc(a[0])}</a><span class="x">${a[6] ? `<span class="muted">Near-copy</span>` : ""}<a href="https://translate.google.com/translate?sl=auto&amp;tl=en&amp;u=${encodeURIComponent(u)}" ${ext}>Translate</a>${a[2] ? `<a href="https://web.archive.org/web/${a[2]}/${esc(u)}" ${ext}>Archived</a>` : ""}</span></div>`;
+}
+
+/* ---------- topics by region ---------- */
+function heat() {
+  const a = from(), b = S.end, tab = (x, y) => { const c = new Map(), t = new Map(); for (const [k, v] of count(x, y, (d, s, q) => srcRegion(s) + "," + q, { region: -1, topic: -2 })) { const [r, q] = k.split(",").map(Number); if (q >= 0) { c.set(k, v); add(t, r, v); } } return { c, t }; };
+  const now = tab(a, b), was = tab(a - BASE, a - 1), R = [...now.t].filter(([, v]) => v >= 20).sort((x, y) => y[1] - x[1]), N = sum([...now.t.values()]);
+  if (!N) return `<section><h2>Topics by region</h2><p class="empty">No classified articles on these days. Choose a longer period.</p></section>`;
+  const all = M.topics.map((_, t) => sum([...now.t.keys()].map(r => now.c.get(r + "," + t) || 0)) / N), T = M.topics.map((_, t) => t).sort((x, y) => all[y] - all[x]);
+  const w = R.filter(([r]) => was.t.get(r) >= 100), W = sum(w.map(x => x[1])), ch = t => W ? sum(w.map(([r, v]) => v * ((now.c.get(r + "," + t) || 0) / v - (was.c.get(r + "," + t) || 0) / was.t.get(r)))) / W : null;
+  const cell = (v, tp) => `<td class="${v < .03 ? "h0" : v < .1 ? "h1" : v < .2 ? "h2" : v < .35 ? "h3" : "h4"}" data-tip="${esc(tp)}">${v ? 100 * v < 1 ? "<1" : Math.round(100 * v) : "0"}</td>`;
+  return `<section><div class="sh"><div><h2>Topics by region</h2><p class="note">Percent of each region's articles that have a topic. Select a topic or a region to filter everything by it.</p></div></div><div class="scroll"><table class="heat">
+    <thead><tr><th scope="col"><span class="vh">Region</span></th>${T.map(t => `<th scope="col"><button type="button" class="t${S.topic === t ? " on" : ""}" data-topic="${t}">${esc(topicName(t))}</button></th>`).join("")}</tr></thead>
+    <tbody><tr class="all"><th scope="row">All regions</th>${T.map(t => cell(all[t], `All regions, ${plainTopic(t)}: ${pct(all[t], 1)} of ${fmt(N)} articles`)).join("")}</tr>
+    <tr><th scope="row" class="muted">Change on the 4 weeks before</th>${T.map(t => `<td data-tip="Change in percentage points against the 4 weeks before">${delta(ch(t))}</td>`).join("")}</tr>
+    ${R.map(([r, n]) => `<tr class="${S.region === r ? "on" : ""}"><th scope="row"><button type="button" data-region="${r}">${esc(M.regions[r])}</button></th>${T.map(t => { const v = now.c.get(r + "," + t) || 0; return cell(v / n, `${M.regions[r]}, ${plainTopic(t)}: ${fmt(v)} of ${fmt(n)} articles`); }).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+}
 
 /* ---------- views ---------- */
 const V = {
   overview() {
-    const b = lastIdx(), a = from(), day = count(a, b, d => d), src = count(a, b, (d, s) => s), top = count(a, b, (d, s, t) => t, { topic: -2 }), n = sum([...day.values()]);
-    const vals = Array.from({ length: S.days }, (_, k) => day.get(a + k) || 0);
-    const shared = pickStories(2).sort((x, y) => spread(y) - spread(x));
-    const names = nameTable().filter(r => r.n >= 5 && r.d > 0).sort((x, y) => y.d - x.d).slice(0, 8);
-    const T = [...top].filter(([t]) => t >= 0).sort((x, y) => y[1] - x[1]), un = top.get(-1) || 0, cl = sum(T.map(t => t[1]));
-    const cell = new Map(), rt = new Map();
-    for (const [k, v] of count(a, b, (d, s, t) => M.sources[s][2] + "," + t, { topic: -2 })) { const [r, t] = k.split(",").map(Number); if (t < 0) continue; cell.set(k, v); rt.set(r, (rt.get(r) || 0) + v); }
-    const R = [...rt].filter(([, v]) => v >= 20).sort((x, y) => y[1] - x[1]);
-    return `<section class="tiles">
-      ${[["Articles", fmt(n)], ["Active sources", src.size], ["Regions", new Set([...src.keys()].map(s => M.sources[s][2])).size], ["Stories in 2+ regions", fmt(shared.length)]].map(([l, v]) => `<div class="card tile"><span class="muted small">${l}</span><b>${v}</b></div>`).join("")}</section>
-    <section class="card"><h2>Stories shared across regions</h2><p class="note">The same event, reported in several countries and languages. Open one to compare the headlines.</p>
-      <ul class="list">${shared.slice(0, 6).map(storyItem).join("") || `<li class="muted">None for this selection.</li>`}</ul>${shared.length > 6 ? `<p><a href="${hash("stories", { story: null })}">All ${fmt(shared.length)} shared stories</a></p>` : ""}</section>
-    <div class="two"><section class="card"><h2>Topics</h2><p class="note">Share of the ${fmt(cl)} articles with a topic. ${fmt(un)} more could not be classified with confidence.</p>${bars(T.map(([t, v]) => [topicName(t), v]), cl || 1)}</section>
-    <section class="card"><h2>Names on the rise</h2><p class="note">Share of articles naming them, last ${S.days} days against the 28 days before, in percentage points.</p>
-      <table><thead><tr><th>Name</th><th class="n">Articles</th><th class="n">Share</th><th class="n">Change</th></tr></thead><tbody>${names.length ? "" : `<tr><td colspan="4" class="muted">Not enough earlier articles to compare with.</td></tr>`}${names.map(r => `<tr><td><button class="rowbtn" type="button" data-name="${r.e}">${esc(r.name)}</button></td><td class="n">${fmt(r.n)}</td><td class="n">${pct(r.x, 1)}</td><td class="n">${change(r)}</td></tr>`).join("")}</tbody></table></section></div>
-    <section class="card"><h2>Articles per day</h2><p class="note">What was collected, not everything that was published. The latest day is incomplete.</p>${columns(vals, a, "Articles per day")}</section>
-    ${S.region < 0 ? `<section class="card"><h2>What each region writes about</h2><p class="note">Share of each region's classified articles, in percent. Regions with fewer than 20 classified articles are left out.</p><div class="scroll"><table class="heat"><thead><tr><th></th>${M.topics.map((_, t) => `<th>${esc(topicName(t))}</th>`).join("")}</tr></thead><tbody>${R.map(([r, tt]) => `<tr><td>${esc(M.regions[r])}</td>${M.topics.map((_, t) => { const v = (cell.get(r + "," + t) || 0) / tt; return `<td style="background:rgba(var(--heat),${Math.min(.55, v * 1.3).toFixed(2)})" data-tip="${esc(M.regions[r] + ", " + topicName(t))}: ${fmt(cell.get(r + "," + t) || 0)} of ${fmt(tt)} articles">${v ? (100 * v < 1 ? "<1" : Math.round(100 * v)) : "·"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></section>` : ""}`;
+    const a = from(), src = count(a, S.end, (d, s) => s), n = sum([...src.values()]), reg = new Set([...src.keys()].map(srcRegion)).size;
+    const shared = pickStories(2).sort((x, y) => spread(y) - spread(x)), W = Math.round(stacked() ? mainW() : (mainW() - 48) * .5555);
+    const rise = table().filter(r => r.n >= 5 && r.d > .0005).sort((x, y) => y.d - x.d).slice(0, 8), mx = rise[0]?.d || 1;
+    return `<section><div class="lead"><p class="read"><b>${plural(n, "article")}</b> from ${plural(src.size, "source")}${S.region >= 0 ? " in " + esc(M.regions[S.region]) : " in " + plural(reg, "region")}${S.topic > -2 ? ", " + esc(plainTopic(S.topic)).toLowerCase() + " only" : ""}. <b>${plural(shared.length, "story")}</b> ran in two or more regions.</p>
+      <div>${strip(W, 96)}<p class="note">Articles collected per day. Click a day or drag across several to choose the period.</p></div></div></section>
+    ${mapSection()}
+    <section style="padding-block:36px"><div class="two"><section><h2>Stories shared across regions</h2><p class="note">The same event, reported in several countries and languages. Open one to compare the headlines.</p>
+      <ul class="st wide">${shared.slice(0, 7).map(s => storyRow(s)).join("") || `<li class="empty">No shared stories in this selection. Choose a longer period or fewer filters.</li>`}</ul>${shared.length > 7 ? `<p style="margin-top:8px"><a href="${hash("stories")}">See all ${fmt(shared.length)} on the timeline</a></p>` : ""}</section>
+    <section><h2>Names on the rise</h2><p class="note">Share of articles, and gain in points against the 4 weeks before.</p><ul class="rows" style="margin-top:10px">${rise.map(r => row({ name: r.name, v: share(r.x), d: delta(r.d), w: r.d / mx, attr: `data-name="${r.e}"`, tip: `${r.name}: ${plural(r.n, "article")}` })).join("") || `<li class="empty">Nothing rose clearly, or there are too few earlier articles to compare with.</li>`}</ul></section></div></section>
+    ${heat()}`;
   },
   stories() {
-    return `<section class="card"><h2>Stories</h2><p class="note">Articles about the same event, grouped automatically. Links between languages rely on shared names and numbers, so about one in ten of those links is wrong.</p>
-      <div class="filters" style="padding:0 0 8px"><label style="flex:1;min-width:200px">Search headlines and names <input id="s-q" type="search" value="${esc(S.q)}"></label>
-      <label>Reported in <select id="s-min">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === S.minReg ? "selected" : ""}>${n === 1 ? "any number of regions" : n + " or more regions"}</option>`).join("")}</select></label>
-      <label>Order <select id="s-sort"><option value="size">Widest coverage</option><option value="new" ${S.sort === "new" ? "selected" : ""}>Newest</option></select></label></div><div id="s-list"></div></section>`;
+    return `<section><div class="sh"><div><h2>Stories over time</h2><p class="note">Articles about the same event, grouped automatically. Select a circle to compare how each region reported it.</p></div></div>
+      <div class="filters"><input id="s-q" type="search" placeholder="Search headlines and names" aria-label="Search headlines and names" value="${esc(S.q)}"><label><span class="vh">Reach</span><select id="s-min">${[1, 2, 3, 4, 6].map(n => `<option value="${n}" ${n === S.minReg ? "selected" : ""}>${n === 1 ? "Any number of regions" : n + " or more regions"}</option>`).join("")}</select></label></div>
+      <div id="s-time"></div></section><section><div class="sh"><h2 id="s-count"></h2><label>Order <select id="s-sort"><option value="size">Widest coverage</option><option value="new" ${S.sort === "new" ? "selected" : ""}>Newest</option></select></label></div><div id="s-list"></div>
+      <p class="note" style="margin-top:20px">Links between languages rely on shared names and numbers. About one in ten of them is wrong.</p></section>`;
   },
   names() {
-    const all = nameTable(), rows = all.filter(r => r.type === S.ntype).sort((x, y) => y.x - x.x);
-    if (!S.names?.length) S.names = rows.slice(0, 3).map(r => r.e);
-    const b = lastIdx(), span = Math.max(30, S.days), a = b - span + 1, tot = count(a, b, d => d, { topic: -2 }), sel = S.names;
-    const ser = sel.map(e => ({ name: M.entities[e][0], v: Array(span).fill(0) }));
-    const reg = new Map(), rt = count(from(), b, (d, s) => M.sources[s][2], { topic: -2, region: -1 });
-    for (const [d, e, r, n] of TNMA.d.entities) {
-      const j = sel.indexOf(e); if (j < 0 || d > b) continue;
-      if (d >= a && (S.region < 0 || r === S.region)) ser[j].v[d - a] += n;
-      if (d >= from() && e === sel[0]) reg.set(r, (reg.get(r) || 0) + n);
-    }
-    ser.forEach(s => s.v = s.v.map((n, k) => n / Math.max(1, tot.get(a + k) || 0)));
-    const R = [...reg].filter(([r]) => rt.get(r) >= 20).map(([r, n]) => [M.regions[r], n / rt.get(r), n]).sort((x, y) => y[1] - x[1]).slice(0, 12), mx = Math.max(.0001, ...R.map(r => r[1]));
-    return `<section class="card"><h2>Attention over time</h2><p class="note">Share of ${S.region >= 0 ? esc(M.regions[S.region]) + "'s" : "all"} articles per day that mention the name. Pick up to three below. The topic filter does not apply here.</p>
-      <div class="legend">${sel.map((e, j) => `<button type="button" data-toggle="${e}" title="Remove"><i style="background:var(--s${j + 1})"></i>${esc(M.entities[e][0])}${sel.length > 1 ? " ×" : ""}</button>`).join("")}</div>${lines(ser, a)}</section>
-    <div class="two"><section class="card"><h2>Most mentioned</h2><div class="filters" style="padding:4px 0 8px"><label>Type <select id="n-type">${Object.keys(TYPE).map(t => `<option value="${t}" ${t === S.ntype ? "selected" : ""}>${TYPE[t]}</option>`).join("")}</select></label></div>
-      <table><thead><tr><th>Name</th><th class="n">Articles</th><th class="n">Share</th><th class="n">Change</th></tr></thead><tbody>${rows.slice(0, 30).map(r => `<tr class="${sel.includes(r.e) ? "on" : ""}"><td><button class="rowbtn" type="button" data-toggle="${r.e}" aria-pressed="${sel.includes(r.e)}">${esc(r.name)}</button></td><td class="n">${fmt(r.n)}</td><td class="n">${pct(r.x, 1)}</td><td class="n">${change(r)}</td></tr>`).join("")}</tbody></table><p class="note" style="margin-top:8px">Change in percentage points against the 28 days before.</p></section>
-    <section class="card"><h2>${esc(M.entities[sel[0]][0])} by region</h2><p class="note">Share of each region's articles in the last ${S.days} days that mention the name.</p>${R.map(([l, v, n]) => `<div class="bar" data-tip="${esc(l)}: ${fmt(n)} articles"><span>${esc(l)}</span><span><i style="width:${100 * v / mx}%"></i></span><span>${pct(v, 1)}</span></div>`).join("") || `<p class="muted">No mentions in this period.</p>`}
-      <p><a href="${hash("stories", { story: null })}" data-storiesof="${sel[0]}">Stories about ${esc(M.entities[sel[0]][0])}</a></p></section></div>`;
+    const all = table(), pick = all.filter(r => r.type === S.ntype).sort((x, y) => y.x - x.x);
+    if (!S.names?.length) S.names = pick.slice(0, 1).map(r => r.e);
+    const sel = S.names, e = sel[0], me = all[e], b = S.end, len = Math.max(30, S.days), a = Math.max(0, b - len + 1), W = Math.round(stacked() ? mainW() : mainW() - 396);
+    const m = mentions(from(), b), R = [...m.m.get(e) || []].filter(([r]) => m.tot.get(r) >= 20).map(([r, n]) => [r, n / m.tot.get(r), n]).sort((x, y) => y[1] - x[1]).slice(0, 8), mx = R[0]?.[1] || 1;
+    const tot = new Map(); for (const [d, x, , n] of TNMA.d.entities) if (d > L - 30) add(tot, x, n);
+    const P = TNMA.d.pairs.filter(p => p[0] === e || p[1] === e).map(p => [p[0] === e ? p[1] : p[0], p[2]]).map(([o, n]) => [o, n / (tot.get(e) || n), n / Math.sqrt((tot.get(e) || n) * (tot.get(o) || n))]).sort((x, y) => y[2] - x[2]).slice(0, 8), pm = Math.max(.001, ...P.map(p => p[1]));
+    const st = storiesOf(e).slice(0, 5);
+    return `<section><div class="names"><div><div class="filters" style="margin:0"><select id="n-type" aria-label="Type of name" style="width:100%">${Object.keys(TYPE).map(t => `<option value="${t}" ${t === S.ntype ? "selected" : ""}>${TYPE[t]}</option>`).join("")}</select><input id="n-q" type="search" placeholder="Find a name" aria-label="Find a name" value="${esc(S.nq)}"></div><ul class="rows list" id="n-list"></ul></div>
+      <div><h2>${esc(me.name)}</h2><p class="note">${me.n ? `Named in ${plural(me.n, "article")}, ${share(me.x)} of ${S.region >= 0 ? `those from ${esc(M.regions[S.region])}` : "all"}. ${me.d === null ? "" : `Change ${delta(me.d)} points against the 4 weeks before.`}` : "Not named in this period."}${S.topic > -2 ? " The topic filter applies only to the stories below." : ""}</p>
+      <div class="legend">${sel.length > 1 ? sel.map((x, j) => `<button type="button" data-toggle="${x}" aria-label="Remove ${esc(M.entities[x][0])}"><i style="background:var(--s${j + 1})"></i>${esc(M.entities[x][0])} ×</button>`).join("") : `<span class="muted">Share of articles per day. Use + in the list to compare up to three names.</span>`}</div>
+      ${lines(sel.map(x => ({ name: M.entities[x][0], v: series(x, a, b) })), a, W)}
+      <div class="sub"><div><h3>${S.region >= 0 ? "In every region" : "By region"}</h3><ul class="rows">${R.map(([r, v, n]) => row({ name: M.regions[r], v: share(v), w: v / mx, on: S.region === r, attr: `data-region="${r}"`, tip: `${plural(n, "article")} from ${M.regions[r]}` })).join("") || `<li class="empty">No mentions in this period.</li>`}</ul></div>
+      <div><h3>Often named together</h3><ul class="rows">${P.map(([o, v]) => row({ name: M.entities[o][0], v: share(v), w: v / pm, attr: `data-name="${o}"`, tip: `In ${pct(v, 1)} of the articles that name ${me.name}, last 30 days` })).join("") || `<li class="empty">Too few articles in the last 30 days.</li>`}</ul></div></div>
+      ${st.length ? `<h3 style="margin-top:36px">Stories that name ${esc(me.name)}</h3><ul class="st">${st.map(s => storyRow(s)).join("")}</ul>` : ""}</div></div></section>`;
   },
   articles() {
-    return `<section class="card"><h2>Articles</h2><p class="note">Searches headlines in the selected period. Spelling and script do not matter: “Tokayev” also finds “Тоқаев”.</p><input id="a-q" class="search" type="search" aria-label="Search headlines" placeholder="Search headlines" value="${esc(S.aq)}"><div id="a-list"></div></section>`;
+    return `<section><input id="a-q" class="big" type="search" aria-label="Search headlines" placeholder="Search headlines in any script" value="${esc(S.aq)}"><p class="note" style="margin-top:8px">Spelling and script do not matter: “Tokayev” also finds “Тоқаев”.</p>
+      <div style="margin-top:20px">${strip(mainW(), 84)}</div><div id="a-list"></div></section>`;
   },
   about() {
-    const q = M.quality, A = q.all, rows = Object.entries(q).filter(([k]) => k !== "all").sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]);
-    const t = M.totals;
-    return `<section class="card prose"><h2>What this is</h2><p>An automatic overview of ${M.sources.length} news sources in Turkic languages: ${fmt(t.articles)} articles collected so far. Only headlines, links and computed results are shown. The articles stay with their publishers.</p>
+    const q = M.quality, A = q.all, rows = Object.entries(q).filter(([k]) => k !== "all").sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]), t = M.totals;
+    return `<section class="prose"><h2>What this is</h2><p>An automatic overview of ${M.sources.length} news sources in Turkic languages, with ${fmt(t.articles)} articles collected so far. Only headlines, links and computed results are shown. The articles stay with their publishers.</p>
     <h2>How it works</h2><p><b>Topics.</b> Where a site files an article under a clear section, that section is the topic. Otherwise a classifier decides, trained on ${fmt(M.training[0])} articles with site sections and ${fmt(M.training[1])} labelled by an AI model that read the headline and opening lines. Below ${pct(M.minConfidence)} confidence, an article stays unclassified.</p>
     <p><b>Stories.</b> Articles in one language are grouped by similar wording. Groups in different languages are joined when they share enough rare names and numbers.</p>
-    <p><b>Names.</b> A fixed list of ${M.entities.length} public figures, countries, institutions and clubs is matched in every script.</p>
-    <h2>Limits to keep in mind</h2><ul><li>Counts show what was collected, not everything that was published. Compare shares, not totals.</li><li>${fmt(t.crawlDate)} articles carry no publication date, so their collection date is used.</li><li>Being mentioned says nothing about being praised or criticised. Tone is not measured.</li><li>South Azerbaijani articles in Arabic script leave out most vowels, so names in them are often missed.</li></ul>
-    ${A ? `<h2>How good are the topics?</h2><p>Tested on ${A[0]} articles the classifier had not seen: ${pct(A[1] / A[0])} of its first guesses match the label. It is confident about ${pct(A[2] / A[0])} of them, and ${pct(A[3] / Math.max(1, A[2]))} of those match. Only confident answers are shown. The labels come from an AI model and have not been checked by native speakers.</p>
-    <table><thead><tr><th>Language</th><th class="n">Tested</th><th class="n">Match</th><th class="n">Shown</th><th class="n">Match when shown</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v[0]}</td><td class="n">${pct(v[1] / v[0])}</td><td class="n">${pct(v[2] / v[0])}</td><td class="n">${v[2] ? v[3] + " of " + v[2] : "–"}</td></tr>`).join("")}</tbody></table>` : ""}</section>
-    <section class="card"><h2>Sources</h2><div class="scroll"><table><thead><tr><th>Source</th><th>Region</th><th>Language</th><th class="n">Articles</th></tr></thead><tbody>${M.sources.map(s => `<tr><td><a href="${esc(safeUrl(s[4]))}" target="_blank" rel="noopener noreferrer">${esc(s[1])}</a></td><td>${esc(M.regions[s[2]])}</td><td>${esc(s[3])}</td><td class="n">${fmt(s[5])}</td></tr>`).join("")}</tbody></table></div></section>`;
+    <p><b>Names and countries.</b> A fixed list of ${M.entities.length} public figures, countries, institutions and clubs is matched in every script. Shares are worked out region by region and then averaged, so a busy day in one country does not look like a trend.</p>
+    <h2>Limits to keep in mind</h2><ul><li>Counts show what was collected, not everything that was published. Compare shares, not totals.</li><li>${fmt(t.crawlDate)} articles carry no publication date, so the day they were collected is used.</li><li>Being named says nothing about being praised or criticised. Tone is not measured.</li><li>South Azerbaijani articles in Arabic script leave out most vowels, so names in them are often missed.</li><li>The map is simplified, and its borders do not express a position on any territory. Shapes come from Natural Earth.</li><li>“Translate” opens the article in Google Translate.</li></ul>
+    ${A ? `<h2>How good are the topics?</h2><p>Tested on ${A[0]} articles the classifier had not seen, ${pct(A[1] / A[0])} of its first guesses match the label. It is confident about ${pct(A[2] / A[0])} of them, and ${pct(A[3] / Math.max(1, A[2]))} of those match. Only confident answers are shown. The labels come from an AI model and have not been checked by native speakers.</p>
+    <div class="scroll"><table><thead><tr><th>Language</th><th class="n">Tested</th><th class="n">Match</th><th class="n">Shown</th><th class="n">Match when shown</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v[0]}</td><td class="n">${pct(v[1] / v[0])}</td><td class="n">${pct(v[2] / v[0])}</td><td class="n">${v[2] ? v[3] + " of " + v[2] : "none shown"}</td></tr>`).join("")}</tbody></table></div>` : ""}</section>
+    <section><h2>Sources</h2><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Source</th><th>Region</th><th>Language</th><th class="n">Articles</th></tr></thead><tbody>${M.sources.map((s, i) => `<tr><td>${s[4] ? `<a href="${esc(safeUrl(s[4]))}" target="_blank" rel="noopener noreferrer">${esc(srcName(i))}</a>` : esc(srcName(i))}</td><td>${esc(M.regions[s[2]])}</td><td>${esc(s[3])}</td><td class="n">${fmt(s[5])}</td></tr>`).join("")}</tbody></table></div></section>`;
   }
 };
 
@@ -227,87 +397,129 @@ const F = {}; "а-a б-b в-v г-g д-d е-e ж-j з-z и-i й-y к-k л-l м-m 
 const fold = s => s.replace(/İ/g, "i").toLowerCase().normalize("NFC").replace(/\u0307/g, "").replace(/sh/g, "ş").replace(/ch/g, "ç").replace(/./gu, c => c in F ? F[c] : c).replace(/yev/g, "ev");
 
 function storyList() {
-  const L = pickStories(S.minReg, S.q).sort(S.sort === "new" ? (x, y) => y[4] - x[4] || y[5] - x[5] : (x, y) => spread(y) - spread(x));
-  let show = L.slice(0, S.shown);
-  if (S.story && !show.some(s => s[0] === S.story)) { const s = TNMA.d.stories.find(x => x[0] === S.story); if (s) show = [s, ...show]; }
-  $("#s-list").innerHTML = `<p class="muted small">${fmt(L.length)} stories</p><ul class="list">${show.map(storyItem).join("")}</ul>${L.length > S.shown ? `<button type="button" id="more">Show more</button>` : ""}`;
-  if (S.story) openStory(S.story);
+  const list = pickStories(S.minReg, S.q).sort(S.sort === "new" ? (x, y) => y[4] - x[4] || y[5] - x[5] : (x, y) => spread(y) - spread(x));
+  $("#s-time").innerHTML = timeline(list, mainW());
+  $("#s-count").textContent = plural(list.length, "story");
+  $("#s-list").innerHTML = list.length ? `<ul class="st">${list.slice(0, S.shown).map(s => storyRow(s)).join("")}</ul>${list.length > S.shown ? `<button type="button" class="more" id="more">Show more</button>` : ""}` : `<p class="empty">No stories match. Try a longer period, fewer filters or fewer regions.</p>`;
+}
+function nameList() {
+  const f = fold(S.nq).split(/\s+/).filter(Boolean), rows = table().filter(r => f.length ? f.every(w => fold(r.name).includes(w)) : r.type === S.ntype).sort((x, y) => y.x - x.x).slice(0, 60), mx = rows[0]?.x || 1;
+  $("#n-list").innerHTML = rows.map(r => `<div class="pick">${row({ name: r.name, v: share(r.x), d: delta(r.d), w: r.x / mx, on: S.names.includes(r.e), attr: `data-name="${r.e}"`, tip: `${r.name}: ${plural(r.n, "article")}` }).replace(/^<li>|<\/li>$/g, "")}<button type="button" class="plus" data-toggle="${r.e}" aria-pressed="${S.names.includes(r.e)}" aria-label="Compare ${esc(r.name)}">${S.names.includes(r.e) ? "✓" : "+"}</button></div>`).map(x => `<li>${x}</li>`).join("") || `<li class="empty">That name is not on the list.</li>`;
 }
 let run = 0;
 async function articleList() {
-  const my = ++run, box = $("#a-list"), f = fold(S.aq).split(/\s+/).filter(Boolean), out = []; let n = 0;
-  const days = M.articleDays.filter(d => idx(d) >= from()).reverse();
-  box.innerHTML = `<p class="muted small">Searching…</p>`;
+  const my = ++run, box = $("#a-list"), f = fold(S.aq).split(/\s+/).filter(Boolean), out = []; let n = 0, failed = 0;
+  const days = M.articleDays.filter(d => idx(d) >= from() && idx(d) <= S.end).reverse(), per = new Map();
+  if (!box.innerHTML) box.innerHTML = `<p class="empty">Searching…</p>`;
   for (const d of days) {                    // newest first, one day file at a time
-    let rows; try { rows = await load("articles-" + d); } catch (e) { continue; }
+    let rows; try { rows = await load("articles-" + d); } catch { failed++; continue; }
     if (my !== run || !box.isConnected) return;
+    const seen = new Map(), hits = [];
     for (const a of rows) {
-      if ((S.region >= 0 && M.sources[a[3]][2] !== S.region) || (S.topic > -2 && a[4] !== S.topic)) continue;
+      if ((S.region >= 0 && srcRegion(a[3]) !== S.region) || (S.topic > -2 && a[4] !== S.topic)) continue;
       if (f.length) { a.f ??= fold(a[0]); if (!f.every(w => a.f.includes(w))) continue; }
-      n++; if (out.length < S.shown) out.push([d, a]);
+      n++; add(per, d, 1); add(seen, a[3], 1); hits.push([seen.get(a[3]), a]);
     }
+    // one headline per source in turn, so no outlet fills the page
+    if (out.length < S.shown) for (const h of hits.sort((x, y) => x[0] - y[0]).slice(0, S.shown - out.length)) out.push([d, h[1]]);
   }
-  box.innerHTML = `<p class="muted small">${fmt(n)} articles</p>` + out.map(([d, a]) => article(d, a)).join("") + (n > out.length ? `<button type="button" id="more">Show more</button>` : "");
+  let last = null, h = `<p class="muted" style="margin-top:16px">${plural(n, "article")}, newest first${failed ? `. ${plural(failed, "day")} could not be loaded` : ""}</p>`;
+  for (const [d, a] of out) { if (d !== last) { h += `${last ? "</div>" : ""}<div class="day"><h3>${longDay(idx(d))} <span class="muted" style="font-weight:400">${fmt(per.get(d))}</span></h3>`; last = d; } h += article(idx(d), a); }
+  box.innerHTML = n ? h + "</div>" + (n > out.length ? `<button type="button" class="more" id="more">Show more</button>` : "") : `<p class="empty">No headlines match. Try fewer words or a longer period.</p>`;
 }
-async function render() {
+let shownKey = null;
+function render() {
   document.querySelectorAll("#tabs a").forEach(a => { const t = a.getAttribute("href").slice(1).split("?")[0]; a.href = hash(t, { story: null }); t === S.tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
-  $("#f-days").value = S.days; $("#f-region").value = S.region; $("#f-topic").value = S.topic;
-  $("#filters").hidden = S.tab === "about"; $("#filters").style.display = S.tab === "about" ? "none" : "";
-  $("#f-topic").disabled = S.tab === "names";
-  $("#main").innerHTML = V[S.tab]();
+  $("#f-region").value = S.region; $("#f-topic").value = S.topic; $("#controls").hidden = S.tab === "about";
+  $("#range").textContent = span(from(), S.end, "short", !narrow()); $("#prev").disabled = from() <= FIRST; $("#next").disabled = S.end >= L;
+  document.querySelectorAll("#len button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.len === S.days));
+  $("#f-clear").hidden = S.days === 7 && S.end === L && S.region < 0 && S.topic === -2 && S.country < 0;
+  const el = document.activeElement, main = $("#main"), at = main.contains(el) && el !== main ? el.id ? "#" + CSS.escape(el.id) : Object.entries(el.dataset).filter(([k]) => k !== "tip").map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : null;
+  const sc = $("#n-list")?.scrollTop;
+  main.innerHTML = V[S.tab]();
   if (S.tab === "stories") storyList();
+  if (S.tab === "names") { nameList(); if (sc) $("#n-list").scrollTop = sc; }
   if (S.tab === "articles") articleList();
+  if (at) main.querySelector(at)?.focus({ preventScroll: true });
+  tip.hidden = true;
+}
+function onHash() {
+  const tab = S.tab; readHash(); const key = hash(S.tab, { story: null });
+  if (key !== shownKey) { shownKey = key; S.shown = 40; render(); if (tab !== S.tab) scrollTo(0, 0); }
+  drawer();
 }
 
 /* ---------- events ---------- */
+const setRange = (a, b) => go(S.tab, { days: b - a + 1, end: b, story: null });
 document.addEventListener("click", e => {
-  const t = e.target.closest("button,a"); if (!t) return;
-  if (t.dataset.open) {
-    const box = t.parentElement.querySelector(".members");
-    if (box.hidden) { t.setAttribute("aria-expanded", "true"); openStory(t.dataset.open); } else { box.hidden = true; t.setAttribute("aria-expanded", "false"); }
-    if (S.tab === "stories") { S.story = box.hidden ? null : t.dataset.open; history.replaceState(null, "", hash()); }
-  } else if (t.dataset.name) { S.ntype = M.entities[+t.dataset.name][1]; go("names", { names: [+t.dataset.name] }); scrollTo(0, 0); }
-  else if (t.dataset.toggle) {
-    const k = +t.dataset.toggle, has = S.names.includes(k);
-    const v = has ? (S.names.length > 1 ? S.names.filter(x => x !== k) : S.names) : [...S.names, k].slice(-3);
-    go("names", { names: v });
-  } else if (t.dataset.storiesof) { S.q = M.entities[+t.dataset.storiesof][0]; S.minReg = 1; }
+  if (e.target.id === "veil") return go(S.tab, { story: null });
+  const t = e.target.closest("[data-close],[data-story],[data-name],[data-toggle],[data-country],[data-c],[data-region],[data-topic],[data-set],[data-len],[data-day],button"); if (!t) return;
+  const D = t.dataset;
+  if ("close" in D) go(S.tab, { story: null });
+  else if (D.story) go(S.tab, { story: D.story });
+  else if (D.name) { S.ntype = M.entities[+D.name][1]; S.nq = ""; go("names", { names: [+D.name], story: null }); }
+  else if (D.toggle) { const k = +D.toggle, has = S.names.includes(k); go("names", { names: has ? S.names.length > 1 ? S.names.filter(x => x !== k) : S.names : [...S.names.slice(0, 2), k] }); }
+  else if (D.country || D.c) { const c = +(D.country ?? D.c); go("overview", { country: c === S.country ? -1 : c }); }
+  else if (D.region) go(S.tab, { region: +D.region === S.region ? -1 : +D.region });
+  else if (D.topic) go(S.tab, { topic: +D.topic === S.topic ? -2 : +D.topic });
+  else if (D.set) { S[D.set] = D.set === "eur" ? D.v === "true" : D.v; if (D.set === "map") S.eur = D.v === "sources" || narrow(); render(); }
+  else if (D.len) { const n = +D.len; go(S.tab, { days: n, end: Math.max(S.end, FIRST + n - 1) }); }
+  else if (D.day) setRange(+D.day, +D.day);
+  else if (t.id === "prev") go(S.tab, { end: Math.max(FIRST + S.days - 1, S.end - S.days) });
+  else if (t.id === "next") go(S.tab, { end: Math.min(L, S.end + S.days) });
   else if (t.id === "more") { S.shown += 40; S.tab === "stories" ? storyList() : articleList(); }
-  else if (t.id === "f-clear") { S.q = S.aq = ""; go(S.tab, { days: 7, region: -1, topic: -2, story: null }); }
-  else if (t.id === "theme") {
-    const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme:dark)").matches;
-    setTheme(dark ? "light" : "dark"); try { localStorage.setItem("tnma-theme", dark ? "light" : "dark"); } catch {}
+  else if (t.id === "f-clear") { S.q = S.aq = S.nq = ""; go(S.tab, { days: 7, end: L, region: -1, topic: -2, country: -1, story: null }); }
+  else if (t.id === "theme") { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(n); try { localStorage.setItem("tnma-theme", n); } catch {} }
+});
+let drag = null;                            // date strip: click a day or drag across several
+const dayAt = (s, x) => { const r = s.getBoundingClientRect(), n = L - FIRST + 1; return FIRST + Math.max(0, Math.min(n - 1, Math.floor((x - r.left) / r.width * n))); };
+document.addEventListener("pointerdown", e => { const s = e.target.closest?.("#strip"); if (s && e.button === 0) { const d = dayAt(s, e.clientX); drag = { s, a: d, b: d }; paint(); } });
+document.addEventListener("pointermove", e => { if (drag) { drag.b = dayAt(drag.s, e.clientX); paint(); } });
+document.addEventListener("pointerup", () => { if (drag) { const { a, b } = drag; drag = null; setRange(Math.min(a, b), Math.max(a, b)); } });
+document.addEventListener("pointercancel", () => { if (drag) { drag = null; render(); } });
+function paint() { const a = Math.min(drag.a, drag.b), b = Math.max(drag.a, drag.b); drag.s.querySelectorAll(".c").forEach((c, k) => c.classList.toggle("on", FIRST + k >= a && FIRST + k <= b)); $("#range").textContent = span(a, b, "short", !narrow()); }
+document.addEventListener("keydown", e => {
+  if (!S.story) return;
+  if (e.key === "Escape") go(S.tab, { story: null });
+  if (e.key === "Tab") {                    // keep the focus inside the open story
+    const f = [...$("#drawer").querySelectorAll("a[href],button")], a = document.activeElement;
+    if (!f.length) return;
+    if (e.shiftKey && (a === f[0] || a === $("#drawer"))) { e.preventDefault(); f.at(-1).focus(); } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0].focus(); }
   }
 });
 document.addEventListener("change", e => {
-  const v = e.target.value; S.shown = 40;
+  const v = e.target.value;
   switch (e.target.id) {
-    case "f-days": return go(S.tab, { days: +v, story: null });
-    case "f-region": return go(S.tab, { region: +v, story: null });
-    case "f-topic": return go(S.tab, { topic: +v, story: null });
-    case "s-min": S.minReg = +v; S.story = null; return storyList();
+    case "f-region": return go(S.tab, { region: +v });
+    case "f-topic": return go(S.tab, { topic: +v });
+    case "m-home": S.home = e.target.checked; return render();
+    case "s-min": S.minReg = +v; S.shown = 40; return storyList();
     case "s-sort": S.sort = v; return storyList();
-    case "n-type": S.ntype = v; S.names = null; return go("names", { names: null });
+    case "n-type": S.ntype = v; S.nq = ""; S.names = null; return go("names", { names: null });
   }
 });
 let timer;
 document.addEventListener("input", e => {
-  if (e.target.id !== "s-q" && e.target.id !== "a-q") return;
-  clearTimeout(timer); const v = e.target.value;
-  timer = setTimeout(() => { S.shown = 40; if (e.target.id === "s-q") { S.q = v; S.story = null; storyList(); } else { S.aq = v; articleList(); } }, 200);
+  const k = { "s-q": "q", "a-q": "aq", "n-q": "nq" }[e.target.id]; if (!k) return;
+  S[k] = e.target.value; S.shown = 40; clearTimeout(timer);
+  timer = setTimeout(() => { if (S.tab === "stories") storyList(); else if (S.tab === "articles") articleList(); else if (S.tab === "names") nameList(); }, 180);
 });
-function setTheme(t) { document.documentElement.dataset.theme = t; $("#theme").textContent = t === "dark" ? "Light" : "Dark"; }
+function setTheme(t) { document.documentElement.dataset.theme = t; $("#theme").textContent = t === "dark" ? "Light" : "Dark"; $("#theme").setAttribute("aria-label", `Switch to ${t === "dark" ? "light" : "dark"} colours`); }
 
 (async () => {
   let t; try { t = localStorage.getItem("tnma-theme"); } catch {}
-  if (t === "dark" || t === "light") setTheme(t); else if (matchMedia("(prefers-color-scheme:dark)").matches) $("#theme").textContent = "Light";
-  try { M = await load("meta"); await Promise.all(["daily", "entities", "stories"].map(load)); if (!M) throw new Error("empty"); }
-  catch (e) { $("#main").innerHTML = `<section class="card"><h2>No data yet</h2><p>Run <code>./run.sh</code> in the media-analytics folder, then reload this page.</p></section>`; return; }
-  $("#updated").textContent = "Updated " + new Date(M.generated).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  setTheme(t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+  try { M = await load("meta"); await Promise.all(["daily", "entities", "stories", "pairs"].map(load)); if (!M) throw new Error("empty"); }
+  catch (e) { $("#main").innerHTML = `<section><h2>No data yet</h2><p>Run <code>./run.sh</code> in the media-analytics folder, then reload this page.</p></section>`; return; }
+  L = idx(M.last); FIRST = M.articleDays.length ? idx(M.articleDays[0]) : Math.max(0, L - 59);
+  const byName = new Map(M.entities.map((x, i) => [x[0], i]));
+  homes = M.regionIds.map(r => new Set((HOME[r] || ["Russia"]).map(n => byName.get(n))));
   $("#f-region").innerHTML = `<option value="-1">All regions</option>` + M.regions.map((r, i) => [r, i]).sort((a, b) => a[0].localeCompare(b[0])).map(([r, i]) => `<option value="${i}">${esc(r)}</option>`).join("");
-  $("#f-topic").innerHTML = `<option value="-2">All topics</option>` + M.topics.map((_, i) => `<option value="${i}">${esc(topicName(i))}</option>`).join("") + `<option value="-1">Unclassified</option>`;
-  addEventListener("hashchange", () => { readHash(); render(); });
-  let lastW = chartW();
-  addEventListener("resize", () => { if (Math.abs(chartW() - lastW) > 40 && ["overview", "names"].includes(S.tab)) { lastW = chartW(); render(); } });
-  readHash(); render();
+  $("#f-topic").innerHTML = `<option value="-2">All topics</option>` + M.topics.map((_, i) => `<option value="${i}">${esc(plainTopic(i))}</option>`).join("") + `<option value="-1">Unclassified</option>`;
+  addEventListener("hashchange", onHash);
+  let lastW = innerWidth;
+  addEventListener("resize", () => { if (Math.abs(innerWidth - lastW) > 30) { lastW = innerWidth; render(); } });
+  onHash();
+  const f = document.createElement("footer"); f.className = "wrap muted"; f.style.cssText = "padding-block:20px 40px;font-size:14px";
+  f.textContent = "Updated " + new Date(M.generated).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" }) + ". Counts show what was collected, not everything that was published."; $("#main").after(f);
 })();

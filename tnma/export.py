@@ -23,6 +23,29 @@ LANGS = {"tur": "Turkish", "aze": "Azerbaijani", "az": "Azerbaijani", "azb": "Az
          "uzb": "Uzbek", "kir": "Kyrgyz", "tuk": "Turkmen", "uig": "Uyghur", "kaa": "Karakalpak", "tat": "Tatar",
          "bak": "Bashkir", "chv": "Chuvash", "crh": "Crimean Tatar", "gag": "Gagauz", "sah": "Sakha", "tyv": "Tuvan",
          "kjh": "Khakas", "alt": "Altai", "nog": "Nogai", "kum": "Kumyk", "krc": "Karachay-Balkar"}
+# Tracked countries -> ISO 3166 number, the key of their shape in site/map.js
+COUNTRY_ISO = {
+    "Türkiye": "792", "Russia": "643", "Kazakhstan": "398", "Uzbekistan": "860", "Kyrgyzstan": "417",
+    "Turkmenistan": "795", "Azerbaijan": "031", "Tajikistan": "762", "Ukraine": "804", "United States": "840",
+    "China": "156", "Iran": "364", "Israel": "376", "Palestine": "275", "Armenia": "051", "Georgia": "268",
+    "Germany": "276", "France": "250", "United Kingdom": "826", "Italy": "380", "Spain": "724", "Greece": "300",
+    "Syria": "760", "Iraq": "368", "Afghanistan": "004", "Pakistan": "586", "India": "356", "Japan": "392",
+    "South Korea": "410", "North Korea": "408", "Poland": "616", "Belarus": "112", "Moldova": "498",
+    "Saudi Arabia": "682", "United Arab Emirates": "784", "Qatar": "634", "Egypt": "818", "Lebanon": "422",
+    "Hungary": "348", "Mongolia": "496", "Cyprus": "196", "Cuba": "192", "Venezuela": "862", "Nepal": "524",
+    "Canada": "124", "Mexico": "484", "Brazil": "076", "Argentina": "032", "Colombia": "170", "Chile": "152",
+    "Peru": "604", "Panama": "591", "Australia": "036", "New Zealand": "554", "Indonesia": "360",
+    "Malaysia": "458", "Singapore": "702", "Thailand": "764", "Vietnam": "704", "Philippines": "608",
+    "Bangladesh": "050", "Myanmar": "104", "Sri Lanka": "144", "Taiwan": "158", "Netherlands": "528",
+    "Belgium": "056", "Switzerland": "756", "Austria": "040", "Sweden": "752", "Norway": "578",
+    "Finland": "246", "Denmark": "208", "Ireland": "372", "Portugal": "620", "Czechia": "203",
+    "Slovakia": "703", "Slovenia": "705", "Croatia": "191", "Serbia": "688", "Bosnia and Herzegovina": "070",
+    "Albania": "008", "North Macedonia": "807", "Kosovo": "Kosovo", "Romania": "642", "Bulgaria": "100",
+    "Lithuania": "440", "Latvia": "428", "Estonia": "233", "Jordan": "400", "Yemen": "887", "Oman": "512",
+    "Kuwait": "414", "Bahrain": "048", "Libya": "434", "Algeria": "012", "Morocco": "504", "Tunisia": "788",
+    "Sudan": "729", "Ethiopia": "231", "Somalia": "706", "Nigeria": "566", "Kenya": "404",
+    "South Africa": "710",
+}
 _SNAP = re.compile(r"/web/(\d{14})")
 
 
@@ -65,6 +88,13 @@ def run(con, cfg, base: Path, entities, log=print):
         if e in ei]
     _write(out / "entities.js", "entities", ent)
 
+    # names that appear in the same articles, last 30 days
+    p0 = (L - timedelta(days=29)).isoformat()
+    pairs = [[ei[a], ei[b], n] for a, b, n in con.execute(
+        "SELECT x.entity,y.entity,COUNT(*) c FROM mentions x JOIN mentions y ON x.id=y.id AND x.entity<y.entity "
+        "JOIN articles a ON a.id=x.id WHERE a.day>=? GROUP BY 1,2 HAVING c>=5", (p0,)) if a in ei and b in ei]
+    _write(out / "pairs.js", "pairs", pairs)
+
     reg_of, ents_of = defaultdict(dict), defaultdict(list)
     for s, r, n in con.execute("SELECT story,region,COUNT(*) FROM articles WHERE story IS NOT NULL AND day>=? GROUP BY 1,2", (a0,)):
         reg_of[s][ri[r]] = n
@@ -100,6 +130,8 @@ def run(con, cfg, base: Path, entities, log=print):
     _write(out / "meta.js", "meta", {
         "generated": datetime.now(timezone.utc).isoformat(timespec="minutes"), "day0": c0, "last": last,
         "articleDays": sorted(days), "topics": TOPICS,
+        "regionIds": regions,
+        "iso": {str(ei[k]): v for k, v in COUNTRY_ISO.items() if k in ei},
         "regions": [REGIONS.get(r, r.replace("_", " ").title()) for r in regions],
         "sources": [[s[0], s[1], ri[s[2]], LANGS.get(s[3], s[3]), s[4], s[5]] for s in srcs],
         "entities": [[e, entities.types[e]] for e in entities.names],

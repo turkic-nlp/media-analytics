@@ -4,29 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Turkic News Media Analytics</title>
-<meta name="description" content="What news media in the Turkic-speaking world report on: topics, shared stories and names across countries and languages.">
+<meta name="description" content="What news media in the Turkic-speaking world report on: countries, shared stories, names and topics across languages.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%2300968C'%3E%3Crect x='4.5' y='4.5' width='15' height='15'/%3E%3Crect x='4.5' y='4.5' width='15' height='15' transform='rotate(45 12 12)'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='3.6' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="wrap head">
-    <h1>Turkic News Media Analytics</h1>
-    <p id="updated" class="muted"></p>
-    <button id="theme" type="button" aria-label="Switch between light and dark">Dark</button>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#overview"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15"/><rect x="4.5" y="4.5" width="15" height="15" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="3.6"/></svg><span>Turkic News Media Analytics</span></a>
+    <nav id="tabs" aria-label="Views"><a href="#overview">Overview</a><a href="#stories">Stories</a><a href="#names">Names</a><a href="#articles">Articles</a><a href="#about">About</a></nav>
+    <button id="theme" type="button">Dark</button>
   </div>
-  <nav class="wrap tabs" id="tabs" aria-label="Views">
-    <a href="#overview">Overview</a><a href="#stories">Stories</a><a href="#names">Names</a><a href="#articles">Articles</a><a href="#about">About</a>
-  </nav>
 </header>
-<div class="wrap filters" id="filters">
-  <label>Period <select id="f-days"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
-  <label>Region <select id="f-region"></select></label>
-  <label>Topic <select id="f-topic"></select></label>
-  <button id="f-clear" type="button">Clear</button>
+<div class="controls" id="controls" hidden>
+  <div class="wrap">
+    <div class="ctl">
+      <div class="dates"><button type="button" id="prev" aria-label="Earlier">‹</button><b id="range" aria-live="polite"></b><button type="button" id="next" aria-label="Later">›</button></div>
+      <div class="seg" id="len" role="group" aria-label="Length of the period"><button type="button" data-len="1">Day</button><button type="button" data-len="7">Week</button><button type="button" data-len="14">2 weeks</button><button type="button" data-len="30">30 days</button></div>
+      <label><span class="vh">Region</span><select id="f-region"></select></label>
+      <label><span class="vh">Topic</span><select id="f-topic"></select></label>
+      <button type="button" id="f-clear" class="link">Reset</button>
+    </div>
+  </div>
 </div>
-<main class="wrap" id="main"><p class="muted">Loading…</p></main>
-<div id="tip" role="status" hidden></div>
+<main class="wrap" id="main" tabindex="-1"><p class="muted">Loading…</p></main>
+<div id="veil" hidden></div>
+<aside id="drawer" role="dialog" aria-label="Story" tabindex="-1" hidden></aside>
+<div id="tip" aria-hidden="true" hidden></div>
 <noscript><p class="wrap">This page needs JavaScript.</p></noscript>
+<script src="map.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

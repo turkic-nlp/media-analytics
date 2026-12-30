@@ -22,6 +22,11 @@ def article_files(root: Path):
             yield p
 
 
+def article_files_in(folder: Path):
+    return [p for p in sorted(folder.glob("*.jsonl*"))
+            if not p.name.startswith(".tmp-") and p.name.endswith((".jsonl", ".jsonl.gz"))]
+
+
 def read(path: Path):
     op = gzip.open if path.suffix == ".gz" else open
     with op(path, "rt", encoding="utf-8", errors="replace") as fh:
@@ -88,6 +93,28 @@ def load_source_names(con, cfg_dir: Path):
             print(f"  skipped {f.name}: {e}")
 
 
+def prune(con, root: Path, known: dict, todo: list) -> dict:
+    """Forget articles that were deleted from the crawled files. Only sources with
+    a file that became smaller are checked, so normal runs stay fast."""
+    gone = {}
+    shrunk = {p.parent for p, rel, st in todo if rel in known and st.st_size < known[rel][0]}
+    for folder in shrunk:
+        ids = set()
+        try:
+            for p in article_files_in(folder):
+                ids.update(r["id"] for r in read(p))
+        except (OSError, EOFError, zlib.error):
+            continue                            # unreadable right now: never delete on a guess
+        old = [i for (i,) in con.execute("SELECT id FROM articles WHERE source=? AND region=?",
+                                         (folder.parts[-1], folder.parts[-3])) if i not in ids]
+        for table in ("articles", "terms", "mentions"):
+            con.executemany(f"DELETE FROM {table} WHERE id=?", [(i,) for i in old])
+        if old:
+            gone[folder.parts[-1]] = len(old)
+    con.commit()
+    return gone
+
+
 def run(con, cfg, base: Path, entities, log=print) -> int:
     root = (base / cfg["input_dir"]).resolve()
     if not root.is_dir():
@@ -107,6 +134,8 @@ def run(con, cfg, base: Path, entities, log=print) -> int:
     for t in todo:
         by_source[t[0].parent].append(t)
     added = 0
+    for source, n in prune(con, root, known, todo).items():
+        log(f"  {source}: {n:,} articles no longer in the crawled data, removed")
     for folder, files in by_source.items():
         region, source = folder.parts[-3], folder.parts[-1]
         new, seen = [], set()
