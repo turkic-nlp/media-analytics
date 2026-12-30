@@ -508,7 +508,7 @@ function setTheme(t) { document.documentElement.dataset.theme = t; $("#theme").t
 
 (async () => {
   let t; try { t = localStorage.getItem("tnma-theme"); } catch {}
-  setTheme(t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+  setTheme(t === "dark" ? "dark" : "light");   // light unless the visitor chose dark
   try { M = await load("meta"); await Promise.all(["daily", "entities", "stories", "pairs"].map(load)); if (!M) throw new Error("empty"); }
   catch (e) { $("#main").innerHTML = `<section><h2>No data yet</h2><p>Run <code>./run.sh</code> in the media-analytics folder, then reload this page.</p></section>`; return; }
   L = idx(M.last); FIRST = M.articleDays.length ? idx(M.articleDays[0]) : Math.max(0, L - 59);
