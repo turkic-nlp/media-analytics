@@ -1,4 +1,4 @@
-"""python -m tnma [run|retrain|rebuild|suggest|status]"""
+"""python -m tnma [run|retrain|rebuild|cts|suggest|status]"""
 from __future__ import annotations
 
 import argparse
@@ -34,9 +34,14 @@ def purge(con, cfg):
         con.execute("VACUUM")
 
 
+def convert(cfg, base):
+    from . import cts           # needs the turkicnlp package, everything else runs without it
+    cts.run(cfg, base)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="tnma", description=__doc__)
-    ap.add_argument("command", nargs="?", default="run", choices=["run", "retrain", "rebuild", "suggest", "status"])
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "retrain", "rebuild", "cts", "suggest", "status"])
     ap.add_argument("--config", default=str(BASE / "config.yaml"))
     ap.add_argument("--database", help="overrides the config")
     ap.add_argument("--site-dir", help="overrides the config")
@@ -47,6 +52,9 @@ def main():
     ents = Entities(BASE / "entities.yaml")
     if a.command == "suggest":
         ingest.suggest(cfg, BASE, ents)
+        return
+    if a.command == "cts":
+        convert(cfg, BASE)
         return
     path = BASE / cfg["database"]
     if a.command == "rebuild":
@@ -71,16 +79,20 @@ def main():
 
     h = hashlib.sha256((BASE / "entities.yaml").read_bytes()).hexdigest()
     old = db.get_meta(con, "entities_hash")
-    n = step("1/5 Reading new articles", ingest.run, con, cfg, BASE, ents)
+    n = step("1/6 Reading new articles", ingest.run, con, cfg, BASE, ents)
     print(f"  {n:,} new articles")
     if old and old != h:
         step("    entities.yaml changed, searching all articles again", ingest.rescan_entities, con, cfg, BASE, ents)
     db.set_meta(con, "entities_hash", h)
     con.commit()
-    step("2/5 Topics", topics.run, con, cfg, BASE, True)
-    step("3/5 Stories and near-copies", stories.run, con, cfg)
-    step("4/5 Writing the page data", export.run, con, cfg, BASE, ents)
-    step("5/5 Tidying the database", purge, con, cfg)
+    step("2/6 Topics", topics.run, con, cfg, BASE, True)
+    step("3/6 Stories and near-copies", stories.run, con, cfg)
+    step("4/6 Writing the page data", export.run, con, cfg, BASE, ents)
+    try:
+        step("5/6 Headlines in the Common Turkic script", convert, cfg, BASE)
+    except Exception as e:      # the page works without it, so never stop a run for this
+        print(f"  Skipped, the page will offer the original scripts only: {type(e).__name__}: {e}")
+    step("6/6 Tidying the database", purge, con, cfg)
     con.close()
 
 

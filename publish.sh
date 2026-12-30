@@ -19,6 +19,8 @@ fi
 remote="${TNMA_REMOTE:-git@github.com:$repo.git}"
 [[ -s site/index.html && -s site/data/meta.js && -s site/data/stories.js ]] || { echo "No page to publish yet. Run ./run.sh first." >&2; exit 1; }
 
+# the headlines in the Common Turkic script must belong to the page data: make them if they are missing or older
+made() { [[ -f "site/data/$1.js" ]] && head -c 200 "site/data/$1.js" | LC_ALL=C sed -n 's/.*"generated":"\([^"]*\)".*/\1/p'; }
 stamp="data/.last_publish"
 if $auto; then
   # fail instead of waiting for input nobody will type
@@ -26,6 +28,11 @@ if $auto; then
   if [[ -f "$stamp" && -n "$(find "$stamp" -mmin "-$min")" ]]; then
     echo "Skipped: published less than $min minutes ago."; exit 0
   fi
+fi
+
+if [[ "$(made cts)" != "$(made meta)" ]]; then
+  echo "Converting headlines to the Common Turkic script ..."
+  ./run.sh cts || echo "Conversion failed, publishing without it." >&2
 fi
 
 name="$(git config user.name || true)"; email="$(git config user.email || true)"

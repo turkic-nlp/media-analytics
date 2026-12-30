@@ -8,6 +8,8 @@ Reads the articles collected by the scraper and builds a static web page that sh
 - **Names**: how much attention people, countries, institutions and clubs get, where, and who is named together
 - **Articles**: headline search that ignores spelling and script ("Tokayev" also finds "Тоқаев")
 
+Headlines can be switched to the Common Turkic script (CTS), converted with [TurkicNLP](https://github.com/turkic-nlp/turkicnlp).
+
 Everything runs on an ordinary computer without a GPU, model downloads or paid services.
 
 ## Use
@@ -17,6 +19,7 @@ Everything runs on an ordinary computer without a GPU, model downloads or paid s
 ./run.sh serve      # open the page at http://localhost:8765
 ./run.sh suggest    # frequent names that entities.yaml does not cover yet
 ./run.sh retrain    # train the topic model now instead of weekly
+./run.sh cts        # only convert the headlines to the Common Turkic script again
 ./run.sh rebuild    # start over with an empty database
 ./run.sh status
 ```
@@ -34,6 +37,7 @@ expects this folder next to its own (`news-scraper/`); its `run_all.sh` calls `.
 | `tnma/` | the steps: `ingest` → `topics` → `stories` → `export` |
 | `data/analytics.db` | SQLite database of processed articles (generated, not in git) |
 | `site/` | the page (no libraries, no external requests); `site/data/` is generated, not in git |
+| `requirements-cts.txt` | the TurkicNLP version used for CTS; raise the number to use a newer release |
 | `site/map.js` | country shapes and region positions, built once by `tools/make_map.js` from Natural Earth |
 
 To use it without the scraper repository, point `input_dir` at any folder laid out as
@@ -49,6 +53,9 @@ date_published, date_scraped` and optionally `section, category, wayback_url`.
 3. **Stories**: average-linkage clustering within each language, then groups are matched across languages by the
    rare names and numbers they share. Near-copies (agency text) are marked.
 4. **Export** writes compact daily counts and headlines. The page computes filters, shares, trends and search itself.
+
+5. **CTS** converts the finished headlines. English, Turkish and Arabic articles on Uyghur sites stay as they are.
+   `publish.sh` repeats this step if its result is missing or older than the page data.
 
 The database and the page contain no article text: titles (or a first sentence of up to 110 characters), links,
 archive links and results. Word stems of recent articles are kept in the database for clustering, not on the page.

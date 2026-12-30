@@ -4,6 +4,7 @@
 #   ./run.sh serve      open the page at http://localhost:8765 (or just open site/index.html)
 #   ./run.sh suggest    frequent names that entities.yaml does not cover yet
 #   ./run.sh retrain    train the topic model again now (otherwise weekly), then process
+#   ./run.sh cts        only convert the headlines to the Common Turkic script again
 #   ./run.sh rebuild    start over with an empty database
 #   ./run.sh status     what is in the database
 set -euo pipefail
@@ -22,16 +23,17 @@ else
   PY=".venv/bin/python"
   if [[ ! -x "$PY" ]]; then
     base=""
-    for c in python3.13 python3.12 python3.11 python3.10 python3; do
-      if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then base="$c"; break; fi
+    for c in python3.14 python3.13 python3.12 python3.11 python3; do
+      if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then base="$c"; break; fi
     done
-    [[ -n "$base" ]] || { echo "Python 3.10 or newer is needed" >&2; exit 1; }
+    [[ -n "$base" ]] || { echo "Python 3.11 or newer is needed" >&2; exit 1; }
     echo "Creating .venv with $base ..."
     "$base" -m venv .venv
   fi
-  if ! cmp -s requirements.txt .venv/installed.txt; then
+  if ! cat requirements.txt requirements-cts.txt | cmp -s - .venv/installed.txt; then
     "$PY" -m pip install -q --disable-pip-version-check -r requirements.txt
-    cp requirements.txt .venv/installed.txt
+    "$PY" -m pip install -q --disable-pip-version-check --no-deps -U -r requirements-cts.txt
+    cat requirements.txt requirements-cts.txt > .venv/installed.txt
   fi
 fi
 

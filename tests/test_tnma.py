@@ -5,6 +5,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
+import pytest  # noqa: E402
 import yaml  # noqa: E402
 
 from tnma import db, export, ingest, stories, topics  # noqa: E402
@@ -98,3 +99,17 @@ def test_everything_tracked_is_on_the_map():
     assert set(countries) == set(COUNTRY_ISO)
     assert set(COUNTRY_ISO.values()) <= {c[0] for c in world["countries"]}
     assert set(REGIONS) <= set(world["regions"])
+
+
+def test_headlines_in_the_common_turkic_script():
+    pytest.importorskip("turkicnlp", reason="pip install --no-deps -r requirements-cts.txt")
+    from tnma.cts import Converter
+    c = Converter()
+    assert c("Қазақстанда жаңа жол", "kaz") == "Qazaqstanda caña col"
+    assert c("Azərbaycan", "az") == "Azärbaycan"
+    assert c("Fransa'da yangın", "tur") == "Fransa'da yangın"
+    assert c("коьрди", "nog") == "kördi"
+    assert c("жаӊы", "kir") == c("жаңы", "kir") == "cañı"            # two code points for one letter
+    assert c("شركة صينية تبحث التعاون", "uig") == "شركة صينية تبحث التعاون"      # Arabic article, not Uyghur
+    assert c("China jails writer", "uig") == "China jails writer"
+    assert c("ۋەزىپىگە تەيىنلىدى", "uig") == "vezipige teyinlidi"
