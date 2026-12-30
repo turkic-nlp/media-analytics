@@ -1,0 +1,41 @@
+# Turkic News Media Analytics: settings. Paths are relative to this folder.
+
+# Where the crawled articles are: <input_dir>/<region>/raw/<source>/<date>.jsonl(.gz)
+input_dir: ../news-scraper/data
+# Optional: source names are read from here if the folder exists
+source_config_dir: ../news-scraper/config/sources
+
+database: data/analytics.db
+site_dir: site
+
+text:
+  words: 250                 # words from the start of an article used for analysis
+
+topics:
+  min_confidence: 0.40       # below this the article stays "unclassified"
+  retrain_days: 7            # retrain when the model is older than this
+  max_per_source_topic: 150  # keeps big sources from dominating the training set
+  # Sources whose own sections are too loose to be trusted as a topic
+  # Sections that mix everything ("Yaşam" on Turkish sites is also where crime goes)
+  untrusted_sections: [yaşam, hayat, hayat-haberleri, life, bilgi, iazmys, care]
+  untrusted_sources: [tengrinews_kk, shahri_kazan_tat, araz_news, gunaz_az]
+
+stories:
+  window_days: 45            # re-clustered on every run
+  max_gap_days: 3            # articles further apart are never linked directly
+  duplicate_similarity: 0.85 # same language: near-copy of an earlier article
+  same_language: 0.30        # average similarity needed to share a story
+  cross_language: 0.36
+  min_shared_names: 3        # rare names/numbers two articles in different languages must share
+  min_evidence: 12            # ... and how rare they must be together
+
+site:
+  article_days: 60           # articles listed one by one on the page
+  chart_days: 120            # daily totals
+  story_min_articles: 2
+
+publish:
+  # The page goes to the gh-pages branch of this repository (the code is on main).
+  # Leave empty to switch publishing off.
+  repository: turkic-nlp/media-analytics
+  min_minutes: 30            # automatic uploads at most this often

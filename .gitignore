@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.DS_Store
+# generated on every run
+data/
+site/data/*
+!site/data/.gitkeep
