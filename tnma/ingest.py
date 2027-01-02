@@ -52,7 +52,9 @@ def pick_day(r: dict) -> tuple[str, str]:
         scraped, limit = "", "9999"
     pub = (r.get("date_published") or "")[:10]
     if re.fullmatch(r"20\d\d-\d\d-\d\d", pub) and pub <= limit:
-        return pub, "published"
+        # the crawler says when it found no date: "crawled" is the crawl day,
+        # "estimated" comes from the article numbers and is right to a day or so
+        return pub, {"crawled": "crawled", "url": "url"}.get(r.get("date_source"), "published")
     m = _URL_DATE.search(r.get("url") or "")
     if m:
         try:
@@ -112,6 +114,15 @@ def prune(con, root: Path, known: dict, todo: list) -> dict:
     return gone
 
 
+def leave_stories(con) -> int:
+    """An article whose day was corrected no longer belongs to a story of other days. Recent ones are
+    grouped again by stories.py in the same run."""
+    n = con.execute("UPDATE articles SET story=NULL, dup_of=NULL WHERE id IN (SELECT a.id FROM articles a "
+                    "JOIN stories s ON s.id=a.story WHERE a.day<s.first_day OR a.day>s.last_day)").rowcount
+    con.commit()
+    return n
+
+
 def run(con, cfg, base: Path, log=print) -> int:
     root = (base / cfg["input_dir"]).resolve()
     if not root.is_dir():
@@ -144,8 +155,8 @@ def run(con, cfg, base: Path, log=print) -> int:
                 continue
             for r in recs:
                 if r["id"] in have or r["id"] in seen:
-                    con.execute("UPDATE articles SET wayback=?, site_section=?, site_category=? WHERE id=?",
-                                (r.get("wayback_url"), r.get("section"), r.get("category"), r["id"]))
+                    con.execute("UPDATE articles SET wayback=?, site_section=?, site_category=?, day=?, day_src=? WHERE id=?",
+                                (r.get("wayback_url"), r.get("section"), r.get("category"), *pick_day(r), r["id"]))
                 else:
                     seen.add(r["id"]); new.append(r)
             con.execute("INSERT OR REPLACE INTO files VALUES(?,?,?)", (rel, st.st_size, st.st_mtime))
@@ -189,4 +200,5 @@ def run(con, cfg, base: Path, log=print) -> int:
                     "region=excluded.region, lang=excluded.lang", (source, source, region, new[0].get("language")))
         con.commit()
         added += len(new)
+    leave_stories(con)
     return added

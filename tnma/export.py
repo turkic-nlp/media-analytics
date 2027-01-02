@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import names
 from .countries import countries
@@ -58,6 +59,12 @@ def on_page(con, cfg, since: str) -> list[list]:
     return out
 
 
+def homepage(urls) -> str | None:
+    """The website that most of these addresses belong to"""
+    found = Counter("{0.scheme}://{0.netloc}/".format(urlsplit(u)) for u in urls if re.match(r"https?://[^/]", u or ""))
+    return found.most_common(1)[0][0] if found else None
+
+
 def run(con, cfg, base: Path, log=print):
     out = base / cfg["site_dir"] / "data"
     out.mkdir(parents=True, exist_ok=True)
@@ -73,8 +80,13 @@ def run(con, cfg, base: Path, log=print):
     def dn(d):
         return (date.fromisoformat(d) - base_day).days
 
-    srcs = con.execute("SELECT s.id,COALESCE(s.name,s.id),s.region,s.lang,s.url,COUNT(*) FROM sources s "
-                       "JOIN articles a ON a.source=s.id GROUP BY s.id ORDER BY s.region,s.id").fetchall()
+    srcs = [list(r) for r in con.execute("SELECT s.id,COALESCE(s.name,s.id),s.region,s.lang,s.url,COUNT(*) FROM sources s "
+                                         "JOIN articles a ON a.source=s.id GROUP BY s.id ORDER BY s.region,s.id")]
+    for s in srcs:
+        if not s[4]:                # not in the settings of the scraper any more: take the website from its articles
+            s[4] = homepage(u for (u,) in con.execute("SELECT url FROM articles WHERE source=?", (s[0],)))
+            if s[4] and s[1] == s[0]:
+                s[1] = urlsplit(s[4]).netloc.removeprefix("www.")
     regions = [r[0] for r in con.execute("SELECT region FROM articles GROUP BY region ORDER BY COUNT(*) DESC")]
     ri = {r: i for i, r in enumerate(regions)}
     si = {s[0]: i for i, s in enumerate(srcs)}
@@ -114,18 +126,32 @@ def run(con, cfg, base: Path, log=print):
                    [e for e, c in ents_of[i] if c >= n / 2]])
     _write(out / "stories.js", "stories", st)
 
-    days = defaultdict(list)
-    for i, d, t, u, w, s, tp, ts, story, dup, ds in con.execute(
-            "SELECT id,day,title,url,wayback,source,topic,topic_src,story,dup_of,day_src FROM articles "
-            "WHERE day>=? ORDER BY scraped DESC,id", (a0,)):
+    names_in = defaultdict(list)            # Wikidata numbers, as they stay the same when other names are on the page tomorrow
+    for i, e in con.execute("SELECT id,entity FROM mentions JOIN articles USING(id) WHERE day>=? ORDER BY id,entity", (a0,)):
+        if e in ei:
+            names_in[i].append(int(e[1:]))
+    # one file per day for the period of the page, one per month for everything before it (the archive)
+    days, months = defaultdict(list), defaultdict(list)
+    for i, d, t, u, w, s, tp, story, dup, ds in con.execute(
+            "SELECT id,day,title,url,wayback,source,topic,story,dup_of,day_src FROM articles ORDER BY day DESC,scraped DESC,id"):
         m = _SNAP.search(w or "")
-        days[d].append([_SITE.sub("", t or "") or t, u, m.group(1) if m else 0, si[s], ti.get(tp, -1), story or 0, 1 if dup else 0,
-                        1 if ds == "crawled" else 0])
+        row = [_SITE.sub("", t or "") or t, u, m.group(1) if m else 0, si[s], ti.get(tp, -1), story or 0, 1 if dup else 0, 1 if ds == "crawled" else 0]
+        if d >= a0:
+            days[d].append(row + [names_in[i]] if i in names_in else row)
+        else:
+            months[d[:7]].append(row[:5] + [0] + row[6:] + [int(d[8:10])])
     for d, rows in days.items():
         _write(out / f"articles-{d}.js", f"articles-{d}", rows)
-    for f in out.glob("articles-*.js"):
-        if f.name[9:-3] not in days:
+    for m, rows in months.items():
+        _write(out / f"archive-{m}.js", f"archive-{m}", rows)
+    for f in [*out.glob("articles-*.js"), *out.glob("archive-*.js")]:
+        if f.name[9:-3] not in days and f.name[8:-3] not in months:
             f.unlink(missing_ok=True)
+    # number of articles per month, source and topic, of the whole time
+    every = [m for (m,) in con.execute("SELECT DISTINCT substr(day,1,7) m FROM articles ORDER BY m DESC")]
+    mi = {m: k for k, m in enumerate(every)}
+    _write(out / "archive.js", "archive", {"months": every, "files": sorted(months), "counts": [[mi[m], si[s], ti.get(t, -1), n] for m, s, t, n in con.execute(
+        "SELECT substr(day,1,7),source,topic,COUNT(*) FROM articles GROUP BY 1,2,3")]})
 
     q = quality()
     tot = con.execute("SELECT COUNT(*),SUM(topic IS NOT NULL),SUM(wayback IS NOT NULL),SUM(day_src='crawled'),MIN(day) FROM articles").fetchone()
@@ -141,8 +167,9 @@ def run(con, cfg, base: Path, log=print):
         "quality": {(LANGS.get(k, k) if k != "azb" else "South Azerbaijani"): v for k, v in q.items()},
         "topicModel": get_meta(con, "topic_model", ""), "topicMissing": int(get_meta(con, "topic_missing", 0)),
         "namesModel": get_meta(con, "names_model", ""), "namesMissing": int(get_meta(con, "names_missing", 0)),
+        "storiesModel": get_meta(con, "stories_model", ""), "storiesMissing": int(get_meta(con, "stories_missing", 0)),
         "minConfidence": settings(cfg)["min_confidence"],
         "totals": {"articles": tot[0], "withTopic": tot[1], "archived": tot[2], "crawlDate": tot[3], "since": tot[4]},
     })
     size = sum(f.stat().st_size for f in out.glob("*.js"))
-    log(f"  {len(st):,} stories, {sum(map(len, days.values())):,} articles, {size/1e6:.1f} MB")
+    log(f"  {len(st):,} stories, {sum(map(len, days.values())):,} articles, {sum(map(len, months.values())):,} more in the archive, {size/1e6:.1f} MB")

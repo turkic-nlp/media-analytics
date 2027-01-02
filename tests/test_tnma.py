@@ -9,7 +9,9 @@ sys.path.insert(0, str(BASE))
 import pytest  # noqa: E402
 import yaml  # noqa: E402
 
-from tnma import db, export, ingest, names, stories, topics  # noqa: E402
+import numpy as np  # noqa: E402
+
+from tnma import db, embeddings, export, ingest, names, stories, topics  # noqa: E402
 from tnma.countries import countries, mentioned  # noqa: E402
 from tnma.text import fold, tokens  # noqa: E402
 
@@ -89,14 +91,14 @@ def test_whole_pipeline(tmp_path):
     cfg["names"].update(min_articles=2)
     topics.run(con, cfg, tmp_path, quiet, load=FakeModel)
     names.run(con, cfg, tmp_path, quiet, load=FakeNames)
-    stories.run(con, cfg, quiet)
+    stories.run(con, cfg, quiet, embeddings.run(con, cfg, tmp_path, quiet, load=FakeVectors))
     export.run(con, cfg, tmp_path, quiet)
     row = dict(con.execute("SELECT id, story FROM articles"))
     assert row["id1"] and row["id1"] == row["id2"] and row["id3"] is None and row["id4"] is None
     assert con.execute("SELECT dup_of FROM articles WHERE id='id2'").fetchone()[0] == "id1"
     assert dict(con.execute("SELECT id, topic FROM articles"))["id3"] == "sport"
     out = {p.name for p in (tmp_path / "site" / "data").iterdir()}
-    assert {"meta.js", "daily.js", "pairs.js", "entities.js", "stories.js", "articles-2026-12-20.js"} == out
+    assert {"meta.js", "daily.js", "pairs.js", "entities.js", "stories.js", "articles-2026-12-20.js", "archive.js"} == out
     meta = export._read(tmp_path / "site/data/meta.js")
     at = {e[2]: i for i, e in enumerate(meta["entities"])}
     assert meta["entities"][at["Q142"]][:2] == ["France", "countries"] and meta["iso"][str(at["Q142"])] == "250"
@@ -104,6 +106,8 @@ def test_whole_pipeline(tmp_path):
     rows = export._read(tmp_path / "site/data/entities.js")
     assert sorted((e, n) for _, e, _, n in rows if e == at["Q1"]) == [(at["Q1"], 1), (at["Q1"], 2)]                # by region
     assert all(set(x[10]) == {at["Q142"], at["Q1"]} for x in export._read(tmp_path / "site/data/stories.js"))
+    day = {r[0]: r[8:] for r in export._read(tmp_path / "site/data/articles-2026-12-20.js")}
+    assert sorted(day["Safran зауытында өрт"][0]) == [1, 142] and day["Derbi"] == []              # the names of every article, as on the page
     js = (tmp_path / "site/data/articles-2026-12-20.js").read_text()
     assert "itfaiyeci" not in js                                     # no article text on the page
     f = tmp_path / "in/turkey/raw/a_tr/2026-12-20.jsonl"             # an article deleted from the crawl
@@ -111,6 +115,31 @@ def test_whole_pipeline(tmp_path):
     ingest.run(con, cfg, tmp_path, quiet)
     assert {r[0] for r in con.execute("SELECT id FROM articles")} == {"id1", "id2", "id4", "id5"}
     assert "itfaiyeci" not in (tmp_path / "d/a.db").read_bytes().decode("utf-8", "ignore")
+
+
+def test_every_source_is_linked(tmp_path):
+    con, cfg = _crawl(tmp_path, [_article(1, "tur", "Bir", "Burada uzun bir haber metni duruyor bugün", url="https://www.example.com/a/1")])
+    export.run(con, cfg, tmp_path, lambda *_: None)
+    assert export._read(tmp_path / "site/data/meta.js")["sources"][0][:5] == ["a_tr", "example.com", 0, "Turkish", "https://www.example.com/"]
+    assert export.homepage(["", None, "not an address", "http://a.b/1"]) == "http://a.b/" and export.homepage([]) is None
+
+
+def test_archive_holds_everything_older(tmp_path):
+    con, cfg = _crawl(tmp_path, [_article(1, "kaz", "Жаңа", "Бүгін жаңа мектеп ашылды деп хабарлады"),
+                                 _article(2, "kaz", "Ескі", "Ертеде бір мектеп ашылған еді деп жазды", date_published="2022-07-04T08:00:00"),
+                                 _article(3, "kaz", "Ескі екі", "Тағы бір ескі мақала осы жерде тұр", date_published="2022-07-31T08:00:00")], "kazakhstan", "k")
+    data, quiet = tmp_path / "site/data", lambda *_: None
+    data.mkdir(parents=True)
+    (data / "archive-2019-01.js").write_text("old")
+    export.run(con, cfg, tmp_path, quiet)
+    assert not (data / "archive-2019-01.js").exists()
+    rows, index = export._read(data / "archive-2022-07.js"), export._read(data / "archive.js")
+    assert [(r[0], r[8]) for r in rows] == [("Ескі екі", 31), ("Ескі", 4)]           # newest first, with the day of the month
+    assert index["months"] == ["2026-12", "2022-07"] and index["files"] == ["2022-07"] and sorted(index["counts"]) == [[0, 0, -1, 1], [1, 0, -1, 2]]
+    pytest.importorskip("turkicnlp")
+    from tnma import cts
+    cts.run(cfg, tmp_path, quiet)
+    assert export._read(data / "cts-archive-2022-07.js") == ["Eski eki", "Eski"]
 
 
 def _crawl(tmp_path, arts, region="turkey", source="a_tr", day="2026-12-20"):
@@ -166,6 +195,68 @@ def test_names_are_kept_and_read_again_by_a_new_model(tmp_path, monkeypatch):
     monkeypatch.setattr(FakeNames, "known", {})
     names.run(con, cfg, tmp_path, quiet, load=FakeNames)
     assert get() == [] and db.get_meta(con, "names_missing") == "0"
+
+
+class FakeVectors:
+    """Articles with the same word of `known` point in the same direction"""
+    known = ("Дюшен", "Duchesne", "Galatasaray")
+
+    def __call__(self, items):
+        v = np.eye(8, dtype=np.float16)
+        return [v[next((min(k, 1) for k, w in enumerate(self.known[::-1]) if w in t), 7)].tobytes() for t, _ in items]
+
+
+def test_embeddings_only_for_the_story_window(tmp_path, monkeypatch):
+    con, cfg = _crawl(tmp_path, [_article(1, "tur", "Yeni", "Galatasaray kazandı bugün stadyumda büyük sevinç vardı"),
+                                 _article(2, "tur", "Eski", "Yıllar önce yazılmış uzun bir yazı burada duruyor", date_published="2022-07-04T08:00:00")])
+    quiet = lambda *_: None  # noqa: E731
+    got = embeddings.run(con, cfg, tmp_path, quiet, load=FakeVectors)
+    assert list(got) == ["id1"] and got["id1"].tolist()[0] == 1 and db.get_meta(con, "stories_missing") == "0"
+    assert list(embeddings.run(con, cfg, tmp_path, quiet, load=lambda: 1 / 0)) == ["id1"]                 # nothing missing: the model is not loaded
+    con.execute("UPDATE articles SET day='2027-06-01' WHERE id='id2'")                                    # time goes by: the other one left the window
+    assert list(embeddings.run(con, cfg, tmp_path, quiet, load=FakeVectors)) == ["id2"]
+    cfg["embeddings"] = {"model": "another"}
+
+    def broken():
+        raise RuntimeError("no network")
+    assert embeddings.run(con, cfg, tmp_path, quiet, load=broken) == {} and db.get_meta(con, "stories_missing") == "1"      # never stops the page
+
+
+def _groups(days, langs, vectors, ents, **p):
+    n = len(days)
+    p = {"same_event": .5, "max_gap_days": 3, "cross_language": .36, "min_shared_names": 3, "min_evidence": 12, **p}
+    empty = [{} for _ in range(n)]
+    got = stories._across_languages([[i] for i in range(n)], empty, np.array(days), langs, {}, {}, n, p, ents, vectors)
+    return sorted(m for m in got if len(m) > 1)
+
+
+def test_the_same_event_in_other_languages():
+    """Close texts and shared entities join, a different day or the same language does not"""
+    rng = np.random.default_rng(0)
+    a, b = (x / np.linalg.norm(x) for x in rng.normal(size=(2, 64)))
+    near = .95 * a + (1 - .95 ** 2) ** .5 * (b - (a @ b) * a) / np.linalg.norm(b - (a @ b) * a)            # similarity .95
+    filler = [x / np.linalg.norm(x) for x in rng.normal(size=(60, 64))]                                   # makes the two entities rare
+    V = [v.astype(np.float16) for v in [a, near, near, near, *filler]]
+    E = [[("Q1", 2), ("Q2", 1)]] * 4 + [[("Q%d" % (k + 10), 1), ("Q%d" % (k + 11), 1)] for k in range(60)]
+    L = ["kaz", "tur", "kaz", "uzb"] + ["aze"] * 60
+    D = [10, 10, 10, 20] + [10] * 60
+    assert _groups(D, L, V, E) == [[0, 1]] or _groups(D, L, V, E) == [[1, 2]]                              # 0 and 2: same language, 3: ten days later
+    assert _groups(D, L, [None] * 64, E) == []                                                            # no vectors, no shared spelling
+    assert stories.probability(np.array([[.9, .5, 1, 0]])) > .8 > .2 > stories.probability(np.array([[.9, .5, 1, 4.5]]))
+    assert stories.probability(np.array([[.5, .3, 1, 0]])) < .1
+
+
+def test_story_model_belongs_to_the_settings(tmp_path):
+    cfg = yaml.safe_load((BASE / "config.yaml").read_text())
+    assert stories.MODEL["embedding"] == embeddings.settings(cfg)["model"] and set(stories.MODEL["weights"]) == set(stories.Features.NAMES)
+    assert str(cfg["stories"]["same_event"]) in stories.MODEL["test"]
+    con, cfg = _crawl(tmp_path, [_article(1, "tur", "Bir", "Burada uzun bir haber metni duruyor bugün")])
+    said, v = [], {"id1": np.ones(4, np.float16)}
+    stories.run(con, cfg, said.append, v)
+    assert db.get_meta(con, "stories_model") == stories.MODEL["name"]
+    cfg["embeddings"] = {"model": "another"}
+    stories.run(con, cfg, said.append, v)
+    assert db.get_meta(con, "stories_model") == "" and any("story_model.json was made for" in x for x in said)
 
 
 def test_an_agency_that_signs_every_article_is_not_news(tmp_path):
@@ -353,3 +444,13 @@ def test_invented_content_is_thrown_away():
     assert clean("New Year ' s Eve costs $ 21.4 for a 750 - seat ' Stalin ' show") == "New Year's Eve costs $21.4 for a 750-seat 'Stalin' show"
     assert len(sentences("Дастан Сәтпаев көзге түсе ме? «Бернли» бүгін «Линкольнмен» кездеседі")) == 2
     assert sentences("Н.И. Прокопьев аатынан оскуола") == ["Н.И. Прокопьев аатынан оскуола"]
+
+
+def test_corrected_day_leaves_the_story(tmp_path):
+    from tnma import db, ingest
+    con = db.connect(tmp_path / "a.db")
+    con.execute("INSERT INTO stories(id,title,first_day,last_day) VALUES('s1','t','2026-12-10','2026-12-12')")
+    con.executemany("INSERT INTO articles(id,title,day,story,dup_of) VALUES(?,'t',?,'s1',?)",
+                    [("a", "2026-12-10", None), ("b", "2026-12-12", "a"), ("c", "2025-03-01", "a")])
+    assert ingest.leave_stories(con) == 1
+    assert con.execute("SELECT id,story,dup_of FROM articles ORDER BY id").fetchall() == [("a", "s1", None), ("b", "s1", "a"), ("c", None, None)]

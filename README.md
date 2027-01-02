@@ -6,16 +6,17 @@ Reads the articles collected by the scraper and builds a static web page that sh
 - **Stories**: the same event reported in different countries, languages and scripts, on a timeline and side by side
 - **Topics**: the 17 main IPTC topics, by region and period
 - **Names**: how much attention people, countries, places, organisations, events and works get, where, and who is named together
-- **Articles**: headline search that ignores spelling and script ("Tokayev" also finds "Тоқаев")
+- **Articles**: headline search that ignores spelling and script ("Tokayev" also finds "Тоқаев"); the archive lists everything ever collected, by month
 
-Two trained models do the reading, both on this computer: a [topic classifier](topic_classifier/), and the name recognition and entity linking of
-[TurkicNLP](https://github.com/turkic-nlp/turkicnlp) (`ner` and `nel`), which connects every name to its Wikidata entry, whatever its language, script and ending.
+Three trained models do the reading, all on this computer: a [topic classifier](topic_classifier/); the name recognition and entity linking of
+[TurkicNLP](https://github.com/turkic-nlp/turkicnlp) (`ner` and `nel`), which connects every name to its Wikidata entry, whatever its language, script and ending; and
+[LaBSE](https://huggingface.co/setu4993/LaBSE), which recognises the same event in another language.
 
 Headlines can be switched to the Common Turkic script (CTS), converted with TurkicNLP,
 and to English, translated with NLLB-200 and MADLAD-400.
 
-Everything runs on an ordinary computer without paid services. Topics, names and English headlines need model downloads; the topic and
-name models use the GPU of a Mac (or an NVIDIA one) if there is one.
+Everything runs on an ordinary computer without paid services. Topics, names, stories and English headlines need model downloads; the models for
+the first three use the GPU of a Mac (or an NVIDIA one) if there is one.
 
 ## Use
 
@@ -38,11 +39,13 @@ expects this folder next to its own (`news-scraper/`); its `run_all.sh` calls `.
 |---|---|
 | `config.yaml` | input folder, thresholds, periods |
 | `countries.yaml` | the countries of the map: Wikidata number, shape, and spellings for checking translations |
-| `tnma/` | the steps: `ingest` → `topics` → `names` → `stories` → `export` → `cts` → `translate`; `backlog.py` is shared by topics and names |
-| `classify.sh` | topics and names for all articles |
+| `tnma/` | the steps: `ingest` → `topics` → `names` → `embeddings` → `stories` → `export` → `cts` → `translate`; `backlog.py` is shared by topics, names and embeddings |
+| `tnma/story_model.json` | how much texts, entities and days count when stories are joined across languages |
+| `classify.sh` | topics and names for all articles, embeddings for the recent ones |
 | `topic_classifier/`, `ner_linker/` | training of the models, from the datasets on Hugging Face; the page does not need these folders |
+| `story_matching/` | makes `tnma/story_model.json` from a test set of 65 events; the page does not need it |
 | `hf_datasets/` | the two published datasets: dataset cards, download script, refresh and upload |
-| `data/topics.db`, `data/names.db` | the answers of the models for every article (generated, not in git) |
+| `data/topics.db`, `data/names.db`, `data/embeddings.db` | the answers of the models (generated, not in git) |
 | `data/analytics.db` | SQLite database of processed articles (generated, not in git) |
 | `site/` | the page (no libraries, no external requests); `site/data/` is generated, not in git |
 | `requirements-turkicnlp.txt` | the TurkicNLP version used for CTS and names; raise the number to use a newer release |
@@ -54,7 +57,7 @@ To use it without the scraper repository, point `input_dir` at any folder laid o
 `<region>/raw/<source>/<date>.jsonl(.gz)` with the fields `id, url, title, content, language,
 date_published, date_scraped` and optionally `section, category, wayback_url`.
 
-## Topics and names
+## Topics, names and embeddings
 
 ```bash
 ./classify.sh               # everything that is missing, the days on the page first; stop with Ctrl+C, start again to continue
@@ -63,11 +66,12 @@ date_published, date_scraped` and optionally `section, category, wayback_url`.
 ```
 
 The first call installs PyTorch and downloads the models: topics from the [release](https://github.com/turkic-nlp/media-analytics/releases) named in `config.yaml` into `data/models/`
-(570 MB), names and links through TurkicNLP into `~/.turkicnlp/models/` (770 MB). Checksums are verified. Afterwards `./run.sh` reads new articles by itself. If that fails,
+(570 MB), names and links through TurkicNLP into `~/.turkicnlp/models/` (770 MB), LaBSE from Hugging Face into `~/.cache/huggingface` (1.9 GB). Afterwards `./run.sh` reads new articles by itself. If that fails,
 the page is still made and the articles wait for the next run.
 
 **New topic model:** change `name`, `url` and `sha256` under `topics:` in `config.yaml` and replace `tnma/topic_quality.json` (`topic_classifier/train.sh package` makes both), then
 `./classify.sh`. **New name models** come with a new version of TurkicNLP: raise the number in `requirements-turkicnlp.txt`, then `./classify.sh`.
+**New embedding model:** see [story_matching/](story_matching/).
 `run_all.sh` does not publish a page with new models until somebody has published it once with `./publish.sh`.
 
 **Which names are shown:** the page has all countries of `countries.yaml` and up to 1,500 other names that at least 20 articles of two sources mention in 120 days (`names:` in
@@ -109,10 +113,11 @@ Kumyk, Chuvash and Sakha, where MADLAD invented too many headlines. The page off
    The sections of the sites are not used, except to leave out prayer times, official notices and the like. Below `min_confidence` an article stays unclassified, unless the rest of its story has a clear topic.
 3. **Names**: TurkicNLP finds the names in the title and the first 250 words with another mmBERT and links them to Wikidata with a knowledge base from
    [TurkicLex](https://github.com/turkic-nlp/turkic-lex).
-4. **Stories**: average-linkage clustering within each language, then groups are matched across languages by the
-   rare names, linked entities and numbers they share. Near-copies (agency text) are marked.
-5. **Export** writes compact daily counts and headlines. The page computes filters, shares, trends and search itself.
-6. **CTS** converts the finished headlines. English, Turkish and Arabic articles on Uyghur sites stay as they are.
+4. **Embeddings**: LaBSE turns the title and the opening lines (256 word pieces, in the original script) into one vector. Only for the last `window_days` of the stories; older vectors are dropped.
+5. **Stories**: average-linkage clustering of word stems within each language. Groups in different languages are then joined if they probably report the same event: similar vectors, shared linked
+   entities, few days between them (`same_event` in `config.yaml`). Articles without a vector are matched by the rare names and numbers they share. Near-copies (agency text) are marked.
+6. **Export** writes compact daily counts and headlines: a file per day for the last `article_days`, a file per month for everything before (the archive). The page computes filters, shares, trends and search itself.
+7. **CTS** converts the finished headlines. English, Turkish and Arabic articles on Uyghur sites stay as they are.
    `publish.sh` repeats this step if its result is missing or older than the page data.
 
 The database and the page contain no article text: titles (or a first sentence of up to 110 characters), links,
@@ -126,7 +131,8 @@ A new region needs a position in `tools/make_map.js`; the tests check it.
   native speakers. Weakest: Uyghur, Tuvan, Sakha and Karachay-Balkar.
 - Names: in a test on 2,654 articles, 92 % of the links were right and 83 % of the entities were found; people and places are better than organisations, events and works.
   The test articles were annotated by AI models as well.
-- Stories: in a sample of 32 cross-language groups, 29 were right. It misses events that share few names.
+- Stories: on 65 events of three days, 96 % of the links between languages were right and 76 % were found ([details](story_matching/)). Related events are sometimes joined, such as a speech and the
+  reactions to it.
 - Counts reflect what was crawled, not everything published. Compare shares.
 - Tone (positive/negative) is not measured.
 

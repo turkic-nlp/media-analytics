@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from . import db, export, ingest, names, stories, topics, translate
+from . import db, embeddings, export, ingest, names, stories, topics, translate
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -23,8 +23,8 @@ def purge(con, cfg):
 
 
 def classify(con, cfg, minutes, status):
-    """Topics and names of all articles that have none yet, the days on the page first (./classify.sh)."""
-    steps = [topics.Topics(con, cfg, BASE), names.Names(con, cfg, BASE)]
+    """Topics, names and embeddings of all articles that have none yet, the days on the page first (./classify.sh)."""
+    steps = [topics.Topics(con, cfg, BASE), names.Names(con, cfg, BASE), embeddings.Embeddings(con, cfg, BASE)]
     if status:
         for s in steps:
             s.status()
@@ -83,21 +83,22 @@ def main():
         print(f"  [{time.time() - t0:.0f}s]", flush=True)
         return r
 
-    n = step("1/8 Reading new articles", ingest.run, con, cfg, BASE)
+    n = step("1/9 Reading new articles", ingest.run, con, cfg, BASE)
     print(f"  {n:,} new articles")
-    step("2/8 Topics", topics.run, con, cfg, BASE)
-    step("3/8 Names", names.run, con, cfg, BASE)
-    step("4/8 Stories and near-copies", stories.run, con, cfg)
-    step("5/8 Writing the page data", export.run, con, cfg, BASE)
+    step("2/9 Topics", topics.run, con, cfg, BASE)
+    step("3/9 Names", names.run, con, cfg, BASE)
+    vectors = step("4/9 Embeddings for the stories", embeddings.run, con, cfg, BASE)
+    step("5/9 Stories and near-copies", stories.run, con, cfg, print, vectors)
+    step("6/9 Writing the page data", export.run, con, cfg, BASE)
     try:
-        step("6/8 Headlines in the Common Turkic script", convert, cfg, BASE)
+        step("7/9 Headlines in the Common Turkic script", convert, cfg, BASE)
     except Exception as e:      # the page works without it, so never stop a run for this
         print(f"  Skipped, the page will offer the original scripts only: {type(e).__name__}: {e}")
     try:
-        step("7/8 English headlines", translate.in_run, cfg, BASE)
+        step("8/9 English headlines", translate.in_run, cfg, BASE)
     except Exception as e:
         print(f"  Skipped, new headlines have no English version yet: {type(e).__name__}: {e}")
-    step("8/8 Tidying the database", purge, con, cfg)
+    step("9/9 Tidying the database", purge, con, cfg)
     con.close()
 
 

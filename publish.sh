@@ -4,7 +4,7 @@
 #   ./publish.sh          publish now
 #   ./publish.sh --auto   used by run_all.sh: never asks for a password, and skips
 #                         if the last upload was less than min_minutes ago. It also waits
-#                         while the page uses a topic or name model that was never published by hand
+#                         while the page uses a topic, name or story model that was never published by hand
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -22,16 +22,16 @@ remote="${TNMA_REMOTE:-git@github.com:$repo.git}"
 
 # new models change the whole page: the first time, somebody should have looked at it
 meta() { sed -n "s/.*\"$1\":\"\{0,1\}\([A-Za-z0-9._+-]*\).*/\1/p" site/data/meta.js | head -1; }
-model="$(meta topicModel) $(meta namesModel)"
+model="$(meta topicModel) $(meta namesModel) $(meta storiesModel)"
 approved="data/.models_published"
 if [[ "$model" != "$(cat "$approved" 2>/dev/null || true)" ]]; then
   if $auto; then
     echo "Not published: the page uses new models ($model). Run ./classify.sh, look at it with ./run.sh serve, then publish it once with ./publish.sh"; exit 0
   fi
-  for x in topic names; do
-    waiting="$(meta ${x}Missing)"
+  for x in topics names embeddings; do
+    case $x in topics) waiting="$(meta topicMissing)" ;; names) waiting="$(meta namesMissing)" ;; *) waiting="$(meta storiesMissing)" ;; esac
     if [[ "${waiting:-0}" -gt 5000 && "${1:-}" != "--force" ]]; then
-      echo "Stopped: $waiting articles on the page have no ${x%s} yet. Run ./classify.sh first, or publish anyway with ./publish.sh --force" >&2; exit 1
+      echo "Stopped: $waiting articles on the page have no $x yet. Run ./classify.sh first, or publish anyway with ./publish.sh --force" >&2; exit 1
     fi
   done
 fi

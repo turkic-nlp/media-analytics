@@ -29,7 +29,8 @@ const HOME = { turkey: ["Q43"], azerbaijan: ["Q227"], kazakhstan: ["Q232"], uzbe
 const TABS = ["overview", "stories", "names", "articles", "about"], BASE = 28;
 let M, L, FIRST, homes, place;               // place: Wikidata number -> position in M.entities
 const S = { tab: "overview", end: 0, days: 7, region: -1, topic: -2, story: null, country: -1, names: null,
-  map: "covered", eur: innerWidth < 640, home: false, view: "orig", minReg: 2, sort: "size", q: "", ntype: "people", nq: "", aq: "", shown: 40 };
+  map: "covered", eur: innerWidth < 640, home: false, view: "orig", minReg: 2, sort: "size", q: "", ntype: "people", nq: "", aq: "", shown: 40,
+  month: null, src: -1 };                    // month: the archive is open at "2024-03", or at "all"
 
 /* ---------- headlines as published ("orig"), in the Common Turkic script ("cts") or in English ("en") ---------- */
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -44,10 +45,11 @@ async function loadView(v) {                // headlines of stories; those of si
     ready[v] = true;
   } catch { /* the note on the page says so */ }
 }
-async function dayRows(d) {
-  const rows = await load("articles-" + d), v = S.view;
-  if (ready[v] && !rows[v]) {
-    const c = await load(v + "-" + d).catch(() => null);
+const dayRows = d => rowsOf("articles-" + d, "-" + d);
+async function rowsOf(file, name) {         // a day, or a month of the archive, with the headlines of the chosen view
+  const rows = await load(file), v = S.view;
+  if (ready[v] && !rows[v] && !(v === "en" && file.startsWith("archive"))) {        // the archive is not translated
+    const c = await load(v + name).catch(() => null);
     if (c?.length === rows.length) { rows.forEach((a, i) => { if (c[i]) a[v] = c[i]; }); rows[v] = true; }
   }
   return rows;
@@ -88,10 +90,13 @@ function readHash() {
   S.topic = int("topic", -1, M.topics.length, -2);
   S.country = place.get(p.get("country")) ?? -1;
   if (S.country >= 0 && !M.iso[S.country]) S.country = -1;
+  S.month = S.tab === "articles" && /^(all|\d{4}-\d\d)$/.test(p.get("archive")) ? p.get("archive") : null;
+  S.src = S.month ? M.sources.findIndex(s => s[0] === p.get("source")) : -1;
+  if (S.src >= 0 && S.region >= 0 && srcRegion(S.src) !== S.region) S.src = -1;
   S.story = p.get("story");
   S.view = p.get("view") || (p.get("cts") === "1" ? "cts" : store("tnma-view"));
   if (!VIEWS.includes(S.view) || S.view === "en" && !english) S.view = "orig";
-  if (p.has("names")) S.names = [...new Set(p.get("names").split("."))].map(q => place.get(q)).filter(n => n !== undefined).slice(0, 3);
+  S.names = !p.has("names") ? null : [...new Set(p.get("names").split("."))].map(q => place.get(q)).filter(n => n !== undefined).slice(0, 3);
 }
 function hash(tab = S.tab, over = {}) {
   const s = { ...S, ...over }, p = new URLSearchParams();
@@ -101,6 +106,7 @@ function hash(tab = S.tab, over = {}) {
   if (s.topic > -2) p.set("topic", s.topic);
   if (tab === "overview" && s.country >= 0) p.set("country", M.entities[s.country][2]);
   if (tab === "names" && s.names?.length) p.set("names", s.names.map(n => M.entities[n][2]).join("."));
+  if (tab === "articles" && s.month) { p.set("archive", s.month); if (s.src >= 0) p.set("source", M.sources[s.src][0]); }
   if (s.view !== (store("tnma-view") || "orig") || s.view !== "orig") p.set("view", s.view);
   if (s.story) p.set("story", s.story);
   return "#" + tab + (String(p) ? "?" + p : "");
@@ -392,36 +398,38 @@ const V = {
   },
   names() {
     const all = table(), pick = all.filter(r => r.type === S.ntype).sort((x, y) => y.x - x.x);
-    if (!S.names?.length) S.names = pick.slice(0, 1).map(r => r.e);
+    if (!S.names?.length) S.names = (pick.length ? pick : all.slice()).slice(0, 1).map(r => r.e);
     const sel = S.names, e = sel[0], me = all[e], b = S.end, len = Math.max(30, S.days), a = Math.max(0, b - len + 1), W = Math.round(stacked() ? mainW() : mainW() - 396);
     const m = mentions(from(), b), R = [...m.m.get(e) || []].filter(([r]) => m.tot.get(r) >= 20).map(([r, n]) => [r, n / m.tot.get(r), n]).sort((x, y) => y[1] - x[1]).slice(0, 8), mx = R[0]?.[1] || 1;
     const tot = new Map(); for (const [d, x, , n] of TNMA.d.entities) if (d > L - 30) add(tot, x, n);
     const P = TNMA.d.pairs.filter(p => p[0] === e || p[1] === e).map(p => [p[0] === e ? p[1] : p[0], p[2]]).map(([o, n]) => [o, n / (tot.get(e) || n), n / Math.sqrt((tot.get(e) || n) * (tot.get(o) || n))]).sort((x, y) => y[2] - x[2]).slice(0, 8), pm = Math.max(.001, ...P.map(p => p[1]));
     const st = storiesOf(e).slice(0, 5);
     return `<section><div class="names"><div><div class="filters" style="margin:0"><select id="n-type" aria-label="Type of name" style="width:100%">${Object.keys(TYPE).map(t => `<option value="${t}" ${t === S.ntype ? "selected" : ""}>${TYPE[t]}</option>`).join("")}</select><input id="n-q" type="search" placeholder="Find a name" aria-label="Find a name" value="${esc(S.nq)}"></div><ul class="rows list" id="n-list"></ul></div>
-      <div><h2>${esc(me.name)}</h2><p class="note">${M.entities[e][3] ? esc(M.entities[e][3][0].toUpperCase() + M.entities[e][3].slice(1)) + ". " : ""}<a href="https://www.wikidata.org/wiki/${M.entities[e][2]}" target="_blank" rel="noopener noreferrer">Wikidata</a></p><p class="note">${me.n ? `Named in ${plural(me.n, "article")}, ${share(me.x)} of ${S.region >= 0 ? `those from ${esc(M.regions[S.region])}` : "all"}. ${me.d === null ? "" : `Change ${delta(me.d)} points against the 4 weeks before.`}` : "Not named in this period."}${S.topic > -2 ? " The topic filter applies only to the stories below." : ""}</p>
+      <div><h2>${esc(me.name)}</h2><p class="note">${M.entities[e][3] ? esc(M.entities[e][3][0].toUpperCase() + M.entities[e][3].slice(1)) + ". " : ""}<a href="https://www.wikidata.org/wiki/${M.entities[e][2]}" target="_blank" rel="noopener noreferrer">Wikidata</a></p><p class="note">${me.n ? `Named in ${plural(me.n, "article")}, ${share(me.x)} of ${S.region >= 0 ? `those from ${esc(M.regions[S.region])}` : "all"}. ${me.d === null ? "" : `Change ${delta(me.d)} points against the 4 weeks before.`}` : "Not named in this period."}${S.topic > -2 ? " The topic filter applies only to the stories and articles below." : ""}</p>
       <div class="legend">${sel.length > 1 ? sel.map((x, j) => `<button type="button" data-toggle="${x}" aria-label="Remove ${esc(M.entities[x][0])}"><i style="background:var(--s${j + 1})"></i>${esc(M.entities[x][0])} ×</button>`).join("") : `<span class="muted">Share of articles per day. Use + in the list to compare up to three names.</span>`}</div>
       ${lines(sel.map(x => ({ name: M.entities[x][0], v: series(x, a, b) })), a, W)}
       <div class="sub"><div><h3>${S.region >= 0 ? "In every region" : "By region"}</h3><ul class="rows">${R.map(([r, v, n]) => row({ name: M.regions[r], v: share(v), w: v / mx, on: S.region === r, attr: `data-region="${r}"`, tip: `${plural(n, "article")} from ${M.regions[r]}` })).join("") || `<li class="empty">No mentions in this period.</li>`}</ul></div>
       <div><h3>Often named together</h3><ul class="rows">${P.map(([o, v]) => row({ name: M.entities[o][0], v: share(v), w: v / pm, attr: `data-name="${o}"`, tip: `In ${pct(v, 1)} of the articles that name ${me.name}, last 30 days` })).join("") || `<li class="empty">Too few articles in the last 30 days.</li>`}</ul></div></div>
-      ${st.length ? `<h3 style="margin-top:36px">Stories that name ${esc(me.name)}</h3><ul class="st">${st.map(s => storyRow(s)).join("")}</ul>` : ""}</div></div></section>`;
+      ${st.length ? `<h3 style="margin-top:36px">Stories that name ${esc(me.name)}</h3><ul class="st">${st.map(s => storyRow(s)).join("")}</ul>` : ""}<div id="n-arts"></div></div></div></section>`;
   },
   articles() {
-    return `<section><input id="a-q" class="big" type="search" aria-label="Search headlines" placeholder="Search headlines in any script" value="${esc(S.aq)}"><p class="note" style="margin-top:8px">Spelling and script do not matter: “Tokayev” also finds “Тоқаев”.</p>
-      <div style="margin-top:20px">${strip(mainW(), 84)}</div><div id="a-list"></div></section>`;
+    const old = !!S.month, sw = (m, on, l) => `<button type="button" data-month="${m}" aria-pressed="${on}">${l}</button>`;
+    return `<section><div class="sh"><div><input id="a-q" class="big" type="search" aria-label="Search headlines" placeholder="Search headlines in any script" value="${esc(S.aq)}"><p class="note" style="margin-top:8px">Spelling and script do not matter: “Tokayev” also finds “Тоқаев”.</p></div>
+      <div class="seg" role="group" aria-label="Which articles">${sw("", !old, "Recent")}${sw(old ? S.month : lastMonth(), old, "Archive")}</div></div>
+      ${old ? archive() : strip(mainW(), 84)}<div id="a-list"></div></section>`;
   },
   about() {
     const q = M.quality, A = q.all, rows = Object.entries(q).filter(([k]) => k !== "all").sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]), t = M.totals;
     return `<section class="prose"><h2>What this is</h2><p>An automatic overview of ${M.sources.length} news sources in Turkic languages, with ${fmt(t.articles)} articles collected so far. Only headlines, links and computed results are shown. The articles stay with their publishers.</p>
     <h2>How it works</h2><p><b>Topics.</b> The 17 main topics of the news agencies’ standard <a href="https://iptc.org/standards/media-topics/" target="_blank" rel="noopener noreferrer">IPTC Media Topics</a>. A language model (mmBERT), trained on about 23,000 articles and sentences in 21 Turkic languages, reads the title and the opening lines and picks one. Most of the training labels were agreed on by several AI models, the others come from the sections of the sites. Below ${pct(M.minConfidence)} confidence an article stays unclassified, unless the rest of its story has a clear topic. <a href="https://github.com/turkic-nlp/media-analytics/releases/tag/${esc(M.topicModel)}" target="_blank" rel="noopener noreferrer">Download the model</a>.</p>
-    <p><b>Stories.</b> Articles in one language are grouped by similar wording. Groups in different languages are joined when they share enough rare names and numbers.</p>
+    <p><b>Stories.</b> Articles in one language are grouped by similar wording. Groups in different languages are joined when they probably report the same event: a multilingual language model (<a href="https://huggingface.co/setu4993/LaBSE" target="_blank" rel="noopener noreferrer">LaBSE</a>) compares the texts, and the people, places and organisations they share and the days between them count, too. In a test on 65 events about 96% of these links were right, and about three in four were found.</p>
     <p><b>Names and countries.</b> Another mmBERT model finds the names of people, places, organisations, events and works in the title and the first ${M.words} words of every article, and a linker looks up in <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> whom or what they mean, in any script and with any ending. Both are part of <a href="https://github.com/turkic-nlp/turkicnlp" target="_blank" rel="noopener noreferrer">TurkicNLP</a>. In a test on 2,654 articles, labelled by AI models, 92% of the links were right and 83% of the entities were found. The page shows the ${fmt(M.entities.length)} most frequent names. Names without an entry in Wikidata are left out, because many of them are private persons. Shares are worked out region by region and then averaged, so a busy day in one country does not look like a trend.</p>
     <p><b>Common Turkic script (CTS).</b> The switch at the top shows every headline in one Latin alphabet of 34 letters. TurkicNLP converts the letters with rules for each language. It does not translate.</p>
     ${english ? `<p><b>English headlines.</b> Two open models translate them automatically: <a href="https://huggingface.co/facebook/nllb-200-distilled-1.3B" target="_blank" rel="noopener noreferrer">NLLB-200</a> (Meta, for non-commercial use, CC BY-NC 4.0) for eleven languages, <a href="https://huggingface.co/google/madlad400-3b-mt" target="_blank" rel="noopener noreferrer">MADLAD-400</a> (Google, Apache 2.0) for the others.${english.hidden?.length ? ` ${english.hidden.join(", ").replace(/, ([^,]*)$/, " and $1")} stay in the original, because the results were too unreliable.` : ""} ${fmt(english.translated)} of ${fmt(english.articles)} headlines have a translation. Translations that mention countries or numbers missing from the original are left out, but nobody has checked the rest. Expect mistakes, above all in names and in the smaller languages.</p>` : ""}
     <h2>Limits to keep in mind</h2><ul><li>Counts show what was collected, not everything that was published. Compare shares, not totals.</li><li>${fmt(t.crawlDate)} articles carry no publication date, so the day they were collected is used.</li><li>Being named says nothing about being praised or criticised. Tone is not measured.</li><li>About one link in twelve is wrong: a city is taken for the province of the same name, or a person for a namesake.</li><li>The map is simplified, and its borders do not express a position on any territory. Shapes come from Natural Earth.</li><li>“Translate” opens the article in Google Translate.</li></ul>
     ${A ? `<h2>How good are the topics?</h2><p>On ${fmt(A[0])} test articles the model had not seen, ${pct(A[1] / A[0])} of its first choices match the label. It is confident about ${pct(A[2] / A[0])} of them, and ${pct(A[3] / Math.max(1, A[2]))} of those match. Only confident answers are shown. The labels come from AI models and have not been checked by native speakers, and many articles fit more than one topic.</p>
     <div class="scroll"><table><thead><tr><th>Language</th><th class="n">Tested</th><th class="n">Match</th><th class="n">Shown</th><th class="n">Match when shown</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v[0]}</td><td class="n">${pct(v[1] / v[0])}</td><td class="n">${pct(v[2] / v[0])}</td><td class="n">${v[2] ? v[3] + " of " + v[2] : "none shown"}</td></tr>`).join("")}</tbody></table></div>` : ""}</section>
-    <section><h2>Sources</h2><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Source</th><th>Region</th><th>Language</th><th class="n">Articles</th></tr></thead><tbody>${M.sources.map((s, i) => `<tr><td>${s[4] ? `<a href="${esc(safeUrl(s[4]))}" target="_blank" rel="noopener noreferrer">${esc(srcName(i))}</a>` : esc(srcName(i))}</td><td>${esc(M.regions[s[2]])}</td><td>${esc(s[3])}</td><td class="n">${fmt(s[5])}</td></tr>`).join("")}</tbody></table></div></section>`;
+    <section><h2>Sources</h2><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Source</th><th>Region</th><th>Language</th><th class="n">Articles</th></tr></thead><tbody>${M.sources.map((s, i) => `<tr><td>${s[4] ? `<a href="${esc(safeUrl(s[4]))}" target="_blank" rel="noopener noreferrer">${esc(srcName(i))}</a>` : esc(srcName(i))}</td><td>${esc(M.regions[s[2]])}</td><td>${esc(s[3])}</td><td class="n"><a href="#articles?archive=all&amp;source=${esc(s[0])}" aria-label="All ${plural(s[5], "article")} from ${esc(srcName(i))}">${fmt(s[5])}</a></td></tr>`).join("")}</tbody></table></div></section>`;
   }
 };
 
@@ -439,8 +447,90 @@ function nameList() {
   const f = fold(S.nq).split(/\s+/).filter(Boolean), rows = table().filter(r => f.length ? f.every(w => fold(r.name).includes(w)) : r.type === S.ntype).sort((x, y) => y.x - x.x).slice(0, 60), mx = rows[0]?.x || 1;
   $("#n-list").innerHTML = rows.map(r => `<div class="pick">${row({ name: r.name, v: share(r.x), d: delta(r.d), w: r.x / mx, on: S.names.includes(r.e), attr: `data-name="${r.e}"`, tip: `${r.name}: ${plural(r.n, "article")}` }).replace(/^<li>|<\/li>$/g, "")}<button type="button" class="plus" data-toggle="${r.e}" aria-pressed="${S.names.includes(r.e)}" aria-label="Compare ${esc(r.name)}">${S.names.includes(r.e) ? "✓" : "+"}</button></div>`).map(x => `<li>${x}</li>`).join("") || `<li class="empty">No such name among the ${fmt(M.entities.length)} most frequent ones.</li>`;
 }
+/* ---------- archive: all articles ever collected, by month ---------- */
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2000, i)).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }));
+const monthName = m => m === "all" ? "All months" : new Date(m + "-01T00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const lastMonth = () => iso(FIRST - 1).slice(0, 7);                  // where the recent articles end
+function perMonth(source = S.src) {         // articles of every month with the chosen region, topic and source
+  const A = TNMA.d.archive, out = new Map();
+  for (const [m, s, t, n] of A?.counts || [])
+    if ((S.region < 0 || srcRegion(s) === S.region) && (S.topic === -2 || t === S.topic) && (source < 0 || s === source)) add(out, A.months[m], n);
+  return out;
+}
+function archive() {
+  if (!TNMA.d.archive) return `<p class="empty">The archive is not available. Run <code>./run.sh</code>, then reload this page.</p>`;
+  const n = perMonth(), all = sum([...n.values()]), years = [...new Set(TNMA.d.archive.months.map(m => m.slice(0, 4)))];
+  const src = M.sources.map((_, i) => i).filter(i => S.region < 0 || srcRegion(i) === S.region).sort((a, b) => srcName(a).localeCompare(srcName(b)));
+  const shade = v => v < 20 ? "h0" : v < 200 ? "h1" : v < 2000 ? "h2" : v < 10000 ? "h3" : "h4";
+  return `<div class="filters"><label>Source <select id="a-src"><option value="-1">All sources</option>${src.map(i => `<option value="${i}" ${i === S.src ? "selected" : ""}>${esc(srcName(i))}</option>`).join("")}</select></label>
+      <button type="button" class="link" data-month="all" aria-pressed="${S.month === "all"}">All months together (${fmt(all)})</button></div>
+    <p class="note">${plural(all, "article")} ${S.region >= 0 || S.topic > -2 || S.src >= 0 ? "with these filters" : "collected so far"}, by month. Articles without a publication date are in the month in which they were collected.</p>
+    <div class="scroll"><table class="heat months"><thead><tr><th scope="col"><span class="vh">Year</span></th>${MONTHS.map(m => `<th scope="col">${m}</th>`).join("")}</tr></thead><tbody>
+    ${years.map(y => `<tr><th scope="row">${y}</th>${MONTHS.map((l, i) => { const m = `${y}-${String(i + 1).padStart(2, "0")}`, v = n.get(m) || 0; return v ? `<td class="${shade(v)}"><button type="button" data-month="${m}" aria-pressed="${S.month === m}" aria-label="${monthName(m)}, ${plural(v, "article")}">${fmt(v)}</button></td>` : `<td></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+/* The days of a month, newest first: a file per day for the recent ones, one file for all days before them. */
+async function* daysOf(month) {
+  for (const d of M.articleDays.filter(d => d.startsWith(month)).reverse()) yield [d, await dayRows(d)];
+  if (!TNMA.d.archive.files.includes(month)) return;
+  const by = new Map(), rows = await rowsOf("archive-" + month, "-archive-" + month);
+  for (const a of rows) by.has(a[8]) ? by.get(a[8]).push(a) : by.set(a[8], [a]);
+  for (const [k, r] of [...by].sort((x, y) => y[0] - x[0])) yield [`${month}-${String(k).padStart(2, "0")}`, r];
+}
+async function archiveList() {
+  const my = ++run, box = $("#a-list"), f = fold(S.aq).split(/\s+/).filter(Boolean), n = perMonth(), all = S.month === "all";
+  if (!TNMA.d.archive) return;
+  const months = (all ? TNMA.d.archive.months : [S.month]).filter(m => n.get(m)), total = sum(months.map(m => n.get(m))), out = [];
+  let found = 0, failed = 0, done = 0, said = 0;
+  const title = () => `<h2 style="margin-top:32px">${monthName(S.month)}</h2>`;
+  box.innerHTML = title() + `<p class="empty">Loading…</p>`;
+  for (const m of months) {
+    if (!f.length && out.length >= S.shown) break;                    // the numbers are known, so the rest need not be loaded
+    try {
+      for await (const [d, rows] of daysOf(m)) {
+        if (my !== run || !box.isConnected) return;
+        const seen = new Map(), hits = [];
+        for (const a of rows) {
+          if ((S.region >= 0 && srcRegion(a[3]) !== S.region) || (S.topic > -2 && a[4] !== S.topic) || (S.src >= 0 && a[3] !== S.src)) continue;
+          if (f.length) { const t = searchable(a, 0); if (!f.every(w => t.includes(w))) continue; }
+          found++; add(seen, a[3], 1); hits.push([seen.get(a[3]), a]);
+        }
+        for (const h of hits.sort((x, y) => x[0] - y[0]).slice(0, S.shown - out.length)) out.push([d, h[1], hits.length]);
+        if (!f.length && out.length >= S.shown) break;
+      }
+    } catch { failed++; }
+    if (my !== run || !box.isConnected) return;
+    done++;
+    if (all && f.length && Date.now() - said > 150) { said = Date.now(); box.innerHTML = title() + `<p class="muted">Searched ${done} of ${months.length} months, ${plural(found, "article")} found so far…</p>`; await new Promise(requestAnimationFrame); }
+  }
+  const hits = f.length ? found : total; let last = null, h = title();
+  h += `<p class="muted">${plural(hits, "article")}${f.length ? ` of ${fmt(total)}` : ""}, newest first${failed ? `. ${plural(failed, "month")} could not be loaded` : ""}${S.view === "en" ? ". Older headlines have no English version" : ""}</p>`;
+  for (const [d, a, k] of out) { if (d !== last) { h += `${last ? "</div>" : ""}<div class="day"><h3>${dfmt(idx(d), { weekday: "long", day: "numeric", month: "long", year: "numeric" })} <span class="muted" style="font-weight:400">${fmt(k)}</span></h3>`; last = d; } h += article(idx(d), a); }
+  box.innerHTML = (out.length ? h + "</div>" : title() + `<p class="empty">No headlines match.${f.length && !all ? ` <button type="button" class="link" data-month="all">Search all months</button>` : ""}</p>`)
+    + (hits > out.length && out.length ? `<button type="button" class="more" id="more">Show more</button>` : "");
+}
+/* Articles that name the selected person or place, newest first. Only days on which there are some are loaded. */
+async function nameArticles() {
+  const my = ++run, box = $("#n-arts"), e = S.names[0], q = +M.entities[e][2].slice(1), per = new Map(), out = [], most = S.shown - 20;
+  for (const [d, x, r, n] of TNMA.d.entities) if (x === e && d >= Math.max(FIRST, from()) && d <= S.end && (S.region < 0 || r === S.region)) add(per, d, n);
+  const all = S.topic === -2, title = `<h3 style="margin-top:36px">Articles that name ${esc(M.entities[e][0])}</h3>`; let n = all ? sum([...per.values()]) : 0, failed = false;
+  if (!per.size) return;
+  box.innerHTML = title + `<p class="empty">Loading…</p>`;
+  for (const d of [...per.keys()].sort((x, y) => y - x)) {
+    if (all && out.length >= most) break;
+    let rows; try { rows = await dayRows(iso(d)); } catch { failed = true; continue; }
+    if (my !== run || !box.isConnected) return;
+    const hits = rows.filter(a => a[8]?.includes(q) && (S.region < 0 || srcRegion(a[3]) === S.region) && (all || a[4] === S.topic));
+    if (!all) n += hits.length;
+    for (const a of hits.slice(0, Math.max(0, most - out.length))) out.push([d, a]);
+  }
+  let last = null, h = title + `<p class="muted">${plural(n, "article")}, newest first</p>`;
+  for (const [d, a] of out) { if (d !== last) { h += `${last !== null ? "</div>" : ""}<div class="day"><h3>${longDay(d)}</h3>`; last = d; } h += article(d, a); }
+  box.innerHTML = out.length ? h + "</div>" + (n > out.length ? `<button type="button" class="more" id="more">Show more</button>` : "")
+    : title + `<p class="empty">${failed || all ? "The articles could not be loaded. Reload the page to try again." : "None with this topic."}</p>`;
+}
 let run = 0;
 async function articleList() {
+  if (S.month) return archiveList();
   const my = ++run, box = $("#a-list"), f = fold(S.aq).split(/\s+/).filter(Boolean), out = []; let n = 0, failed = 0;
   const days = M.articleDays.filter(d => idx(d) >= from() && idx(d) <= S.end).reverse(), per = new Map();
   if (!box.innerHTML) box.innerHTML = `<p class="empty">Searching…</p>`;
@@ -462,23 +552,26 @@ async function articleList() {
 }
 let shownKey = null;
 function render() {
-  document.querySelectorAll("#tabs a").forEach(a => { const t = a.getAttribute("href").slice(1).split("?")[0]; a.href = hash(t, { story: null }); t === S.tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  document.querySelectorAll("#tabs a").forEach(a => { const t = a.getAttribute("href").slice(1).split("?")[0]; a.href = hash(t, { story: null, names: null }); t === S.tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   $("#f-region").value = S.region; $("#f-topic").value = S.topic; $("#controls").hidden = S.tab === "about";
   $("#range").textContent = span(from(), S.end, "short", !narrow()); $("#prev").disabled = from() <= FIRST; $("#next").disabled = S.end >= L;
   document.querySelectorAll("#len button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.len === S.days));
-  $("#f-clear").hidden = S.days === 7 && S.end === L && S.region < 0 && S.topic === -2 && S.country < 0;
+  $(".dates").hidden = $("#len").hidden = !!S.month;
+  $("#f-clear").hidden = S.month ? S.region < 0 && S.topic === -2 && S.src < 0 && !S.aq : S.days === 7 && S.end === L && S.region < 0 && S.topic === -2 && S.country < 0;
   const el = document.activeElement, main = $("#main"), at = main.contains(el) && el !== main ? el.id ? "#" + CSS.escape(el.id) : Object.entries(el.dataset).filter(([k]) => k !== "tip").map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : null;
   const sc = $("#n-list")?.scrollTop;
   main.innerHTML = V[S.tab]();
   if (S.tab === "stories") storyList();
-  if (S.tab === "names") { nameList(); if (sc) $("#n-list").scrollTop = sc; }
+  if (S.tab === "names") { nameList(); nameArticles(); if (sc) $("#n-list").scrollTop = sc; }
   if (S.tab === "articles") articleList();
   if (at) main.querySelector(at)?.focus({ preventScroll: true });
   tip.hidden = true;
 }
 async function onHash() {
   const tab = S.tab, was = S.view; readHash();
+  if (tab !== S.tab) { S.nq = ""; S.ntype = S.names?.length ? M.entities[S.names[0]][1] : "people"; }       // Names starts afresh
   await loadView(S.view);
+  if (S.month) await load("archive").catch(() => null);
   if (was !== S.view) drawn = null;
   const note = $("#cts-note"); note.hidden = S.view === "orig" || S.tab === "about";
   const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`, point = `<span class="wide"> Point at one to see the original.</span>`;
@@ -495,7 +588,7 @@ async function onHash() {
 const setRange = (a, b) => go(S.tab, { days: b - a + 1, end: b, story: null });
 document.addEventListener("click", e => {
   if (e.target.id === "veil") return go(S.tab, { story: null });
-  const t = e.target.closest("[data-close],[data-story],[data-name],[data-toggle],[data-country],[data-c],[data-region],[data-topic],[data-set],[data-len],[data-day],[data-view],button"); if (!t) return;
+  const t = e.target.closest("[data-close],[data-story],[data-name],[data-toggle],[data-country],[data-c],[data-region],[data-topic],[data-set],[data-len],[data-day],[data-month],[data-view],button"); if (!t) return;
   const D = t.dataset;
   if (D.view) { store("tnma-view", D.view); go(S.tab, { view: D.view }); }
   else if ("close" in D) go(S.tab, { story: null });
@@ -506,12 +599,13 @@ document.addEventListener("click", e => {
   else if (D.region) go(S.tab, { region: +D.region === S.region ? -1 : +D.region });
   else if (D.topic) go(S.tab, { topic: +D.topic === S.topic ? -2 : +D.topic });
   else if (D.set) { S[D.set] = D.set === "eur" ? D.v === "true" : D.v; if (D.set === "map") S.eur = D.v === "sources" || narrow(); render(); }
+  else if ("month" in D) go("articles", { month: D.month || null, src: D.month ? S.src : -1 });
   else if (D.len) { const n = +D.len; go(S.tab, { days: n, end: Math.max(S.end, FIRST + n - 1) }); }
   else if (D.day) setRange(+D.day, +D.day);
   else if (t.id === "prev") go(S.tab, { end: Math.max(FIRST + S.days - 1, S.end - S.days) });
   else if (t.id === "next") go(S.tab, { end: Math.min(L, S.end + S.days) });
-  else if (t.id === "more") { S.shown += 40; S.tab === "stories" ? storyList() : articleList(); }
-  else if (t.id === "f-clear") { S.q = S.aq = S.nq = ""; go(S.tab, { days: 7, end: L, region: -1, topic: -2, country: -1, story: null }); }
+  else if (t.id === "more") { S.shown += 40; S.tab === "stories" ? storyList() : S.tab === "names" ? nameArticles() : articleList(); }
+  else if (t.id === "f-clear") { S.q = S.aq = S.nq = ""; go(S.tab, { days: 7, end: L, region: -1, topic: -2, country: -1, story: null, src: -1 }); }
   else if (t.id === "theme") { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(n); store("tnma-theme", n); }
 });
 let drag = null;                            // date strip: click a day or drag across several
@@ -535,6 +629,7 @@ document.addEventListener("change", e => {
   switch (e.target.id) {
     case "f-region": return go(S.tab, { region: +v });
     case "f-topic": return go(S.tab, { topic: +v });
+    case "a-src": return go("articles", { src: +v });
     case "m-home": S.home = e.target.checked; return render();
     case "s-min": S.minReg = +v; S.shown = 40; return storyList();
     case "s-sort": S.sort = v; return storyList();

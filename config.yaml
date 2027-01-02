@@ -32,11 +32,19 @@ names:
   # ner_model: folder        # a model of your own instead, see ner_linker/README.md
   # nel_model: folder
 
+embeddings:
+  # One vector per article of the last stories: window_days, to recognise the same event in other languages. Downloaded once from Hugging Face.
+  # Another model needs new weights in tnma/story_model.json, see story_matching/README.md.
+  model: setu4993/LaBSE
+  minutes_per_run: 20        # ./run.sh reads new articles for at most this long
+
 stories:
   window_days: 45            # re-clustered on every run
   max_gap_days: 3            # articles further apart are never linked directly
   duplicate_similarity: 0.85 # same language: near-copy of an earlier article
   same_language: 0.30        # average similarity needed to share a story
+  same_event: 0.5            # different languages: how likely two groups must be the same event. Higher = fewer, but surer links
+  # the next three only for articles that have no embedding yet
   cross_language: 0.36
   min_shared_names: 3        # rare names/numbers two articles in different languages must share
   min_evidence: 12            # ... and how rare they must be together

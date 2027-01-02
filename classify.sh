@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Topics and names: reads every article that the current models have not read yet, on this computer, then refreshes the page.
-# Can be stopped (Ctrl+C) and started again. The first time it installs PyTorch and downloads the models (topics 570 MB, names 770 MB).
+# Topics, names and the embeddings for the stories: reads every article that the current models have not read yet, on this computer, then
+# refreshes the page. Can be stopped (Ctrl+C) and started again. The first time it installs PyTorch and downloads the models (topics 570 MB,
+# names 770 MB, embeddings 1.9 GB).
 #   ./classify.sh                everything that is missing, the days on the page first
 #   ./classify.sh --minutes 30   stop after half an hour
 #   ./classify.sh --status       what is done

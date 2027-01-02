@@ -179,6 +179,10 @@ td{padding:7px 10px 7px 0;border-top:1px solid var(--line)}
 .ar .t{color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.ar .t:hover{text-decoration:underline}.ar .t:visited{color:var(--ink2)}
 .ar .x{display:flex;gap:12px;font-size:13px}
 .big{height:44px!important;width:100%;max-width:560px!important;font-size:17px;padding:0 12px!important}
+.months{min-width:720px;table-layout:fixed}.months th{width:auto}.months th:first-child{width:56px}
+.months td{height:30px}.months button{width:100%;height:100%;border-radius:2px}
+.link[aria-pressed=true]{color:var(--ink);font-weight:650}
+.months button[aria-pressed=true]{outline:2px solid var(--ink);font-weight:700}
 
 /* drawer */
 #veil{position:fixed;inset:0;background:rgba(8,20,24,.38);z-index:9}

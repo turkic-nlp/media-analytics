@@ -86,20 +86,24 @@ def run(cfg, base: Path, log=print):
     conv = Converter()
     langs = [CODE.get(s[3], s[3]) for s in meta["sources"]]
     done = same = 0
-    for day in meta["articleDays"]:
+    parts = [(f"articles-{d}", f"cts-{d}") for d in meta["articleDays"]]
+    if (data / "archive.js").exists():
+        parts += [(f"archive-{m}", f"cts-archive-{m}") for m in _read(data / "archive.js")["files"]]
+    made = {new for _, new in parts}
+    for name, new in parts:
         out = []
-        for a in _read(data / f"articles-{day}.js"):
+        for a in _read(data / f"{name}.js"):
             t = conv(a[0], langs[a[3]])
             out.append(0 if t == a[0] else t)
         done, same = done + len(out), same + out.count(0)
-        _write(data / f"cts-{day}.js", f"cts-{day}", out)
+        _write(data / f"{new}.js", new, out)
     stories = {}
     for s in _read(data / "stories.js"):
         t = conv(s[1], s[2])
         if t != s[1]:
             stories[s[0]] = t
     for f in data.glob("cts-*.js"):
-        if f.name[4:-3] not in meta["articleDays"]:
+        if f.stem not in made:
             f.unlink(missing_ok=True)
     # last: the page trusts the files only if this matches meta.js
     _write(data / "cts.js", "cts", {"generated": meta["generated"], "stories": stories})

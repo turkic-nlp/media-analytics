@@ -1,0 +1,45 @@
+{
+ "name": "LaBSE-2027-01-02",
+ "embedding": "setu4993/LaBSE",
+ "weights": {
+  "text": 23.1279,
+  "entities": 6.6259,
+  "rare entities": 1.2248,
+  "days": -1.7426
+ },
+ "intercept": -21.059,
+ "test": {
+  "0.3": {
+   "right": 0.963,
+   "found": 0.827,
+   "related joined": 72,
+   "events complete": 55,
+   "events missed": 6,
+   "events": 65
+  },
+  "0.4": {
+   "right": 0.973,
+   "found": 0.827,
+   "related joined": 55,
+   "events complete": 55,
+   "events missed": 6,
+   "events": 65
+  },
+  "0.5": {
+   "right": 0.972,
+   "found": 0.795,
+   "related joined": 53,
+   "events complete": 52,
+   "events missed": 7,
+   "events": 65
+  },
+  "0.6": {
+   "right": 0.971,
+   "found": 0.773,
+   "related joined": 45,
+   "events complete": 50,
+   "events missed": 9,
+   "events": 65
+  }
+ }
+}
