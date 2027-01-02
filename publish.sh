@@ -3,7 +3,8 @@
 # named in config.yaml (publish: repository) with the current page.
 #   ./publish.sh          publish now
 #   ./publish.sh --auto   used by run_all.sh: never asks for a password, and skips
-#                         if the last upload was less than min_minutes ago
+#                         if the last upload was less than min_minutes ago. It also waits
+#                         while the page uses a topic or name model that was never published by hand
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -19,6 +20,22 @@ fi
 remote="${TNMA_REMOTE:-git@github.com:$repo.git}"
 [[ -s site/index.html && -s site/data/meta.js && -s site/data/stories.js ]] || { echo "No page to publish yet. Run ./run.sh first." >&2; exit 1; }
 
+# new models change the whole page: the first time, somebody should have looked at it
+meta() { sed -n "s/.*\"$1\":\"\{0,1\}\([A-Za-z0-9._+-]*\).*/\1/p" site/data/meta.js | head -1; }
+model="$(meta topicModel) $(meta namesModel)"
+approved="data/.models_published"
+if [[ "$model" != "$(cat "$approved" 2>/dev/null || true)" ]]; then
+  if $auto; then
+    echo "Not published: the page uses new models ($model). Run ./classify.sh, look at it with ./run.sh serve, then publish it once with ./publish.sh"; exit 0
+  fi
+  for x in topic names; do
+    waiting="$(meta ${x}Missing)"
+    if [[ "${waiting:-0}" -gt 5000 && "${1:-}" != "--force" ]]; then
+      echo "Stopped: $waiting articles on the page have no ${x%s} yet. Run ./classify.sh first, or publish anyway with ./publish.sh --force" >&2; exit 1
+    fi
+  done
+fi
+
 # the headlines in the Common Turkic script must belong to the page data: make them if they are missing or older
 made() { [[ -f "site/data/$1.js" ]] && head -c 200 "site/data/$1.js" | LC_ALL=C sed -n 's/.*"generated":"\([^"]*\)".*/\1/p'; }
 stamp="data/.last_publish"
@@ -33,6 +50,10 @@ fi
 if [[ "$(made cts)" != "$(made meta)" ]]; then
   echo "Converting headlines to the Common Turkic script ..."
   ./run.sh cts || echo "Conversion failed, publishing without it." >&2
+fi
+
+if [[ -f data/translations.db && "$(made en-info)" != "$(made meta)" ]]; then
+  ./translate.sh --write || echo "Writing the English headlines failed, publishing without them." >&2
 fi
 
 name="$(git config user.name || true)"; email="$(git config user.email || true)"
@@ -62,5 +83,5 @@ touch "$tmp/.nojekyll"          # plain files, no Jekyll build
 g add -A
 g commit -q -m "Update $(date '+%Y-%m-%d %H:%M')"
 g push -q -f "$remote" gh-pages
-mkdir -p data; date > "$stamp"
+mkdir -p data; date > "$stamp"; echo "$model" > "$approved"
 echo "Published: https://${repo%%/*}.github.io/${repo#*/}/  (live in a minute or two)"

@@ -148,9 +148,9 @@ table{border-collapse:collapse;width:100%}
 th{font-weight:550;color:var(--ink2);font-size:13px;text-align:left;padding:6px 10px 6px 0;vertical-align:bottom}
 td{padding:7px 10px 7px 0;border-top:1px solid var(--line)}
 .n{text-align:right}
-.heat{border-collapse:separate;border-spacing:2px;min-width:860px}
+.heat{border-collapse:separate;border-spacing:2px;min-width:1120px}
 .heat td,.heat th{border:0;padding:0;text-align:center;font-size:13px}
-.heat th{padding:4px 2px;line-height:1.25;width:6.4%}
+.heat th{padding:4px 2px;line-height:1.25;width:4.7%}
 .heat th:first-child{text-align:left;width:auto;white-space:nowrap;font-size:14px;color:var(--ink);padding-right:12px}
 .heat td{height:28px}
 .heat button{padding:2px 0}.heat button:hover{text-decoration:underline;text-underline-offset:3px}

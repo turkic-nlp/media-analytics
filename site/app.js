@@ -21,37 +21,42 @@ const share = x => x >= .1 ? pct(x) : x >= .001 || !x ? pct(x, 1) : "<0.1%";
 const sum = a => a.reduce((x, y) => x + y, 0);
 const plural = (n, w) => fmt(n) + " " + (n === 1 ? w : w.endsWith("y") ? w.slice(0, -1) + "ies" : w + "s");
 const add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
-const TOPIC = { politics: "Politics", economy: "Economy", world: "World", society: "Society", incidents: "Crime, accidents", sports: "Sports", culture: "Culture", science_tech: "Science, tech", health: "Health", education: "Education", lifestyle: "Lifestyle", entertainment: "Entertain\u00adment" };
-const TYPE = { people: "People", countries: "Countries", places: "Regions and places", organisations: "Organisations", sport: "Sport" };
-/* The country a region belongs to, left out of the map unless asked for: every outlet writes most about home. */
-const HOME = { turkey: ["Türkiye"], azerbaijan: ["Azerbaijan"], kazakhstan: ["Kazakhstan"], uzbekistan: ["Uzbekistan"], karakalpakstan: ["Uzbekistan"], kyrgyzstan: ["Kyrgyzstan"], turkmenistan: ["Turkmenistan"], southern_azerbaijan: ["Iran"], uyghur: ["China"], gagauzia: ["Moldova"], crimea: ["Ukraine", "Russia"] };
+const TOPIC = { culture: "Culture, media", conflict: "War, conflict", crime: "Crime, justice", disaster: "Accidents, disasters", economy: "Economy", education: "Educa\u00adtion", environment: "Environ\u00adment", health: "Health", human_interest: "Human interest", labour: "Work, pay", lifestyle: "Lifestyle", politics: "Politics", religion: "Religion", science_tech: "Science, tech", society: "Society", sport: "Sport", weather: "Weather" };
+const TYPE = { people: "People", countries: "Countries", places: "Places", organisations: "Organisations", events: "Events", other: "Products, works, laws" };
+/* The country a region belongs to, left out of the map unless asked for: every outlet writes most about home.
+   Names are known by their Wikidata number, here and in the address. */
+const HOME = { turkey: ["Q43"], azerbaijan: ["Q227"], kazakhstan: ["Q232"], uzbekistan: ["Q265"], karakalpakstan: ["Q265"], kyrgyzstan: ["Q813"], turkmenistan: ["Q874"], southern_azerbaijan: ["Q794"], uyghur: ["Q148"], gagauzia: ["Q217"], crimea: ["Q212", "Q159"] };
 const TABS = ["overview", "stories", "names", "articles", "about"], BASE = 28;
-let M, L, FIRST, homes;
+let M, L, FIRST, homes, place;               // place: Wikidata number -> position in M.entities
 const S = { tab: "overview", end: 0, days: 7, region: -1, topic: -2, story: null, country: -1, names: null,
-  map: "covered", eur: innerWidth < 640, home: false, cts: false, minReg: 2, sort: "size", q: "", ntype: "people", nq: "", aq: "", shown: 40 };
+  map: "covered", eur: innerWidth < 640, home: false, view: "orig", minReg: 2, sort: "size", q: "", ntype: "people", nq: "", aq: "", shown: 40 };
 
-/* ---------- headlines in the original scripts or in the Common Turkic script (CTS) ---------- */
+/* ---------- headlines as published ("orig"), in the Common Turkic script ("cts") or in English ("en") ---------- */
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
-let ctsReady = false;
-async function loadCts() {                  // headlines of stories; those of single articles come with their day
+const VIEWS = ["orig", "cts", "en"], ready = {};
+let english = null;                         // {articles, translated} if there are translations for this data
+async function loadView(v) {                // headlines of stories; those of single articles come with their day
+  if (v === "orig" || ready[v] || v === "en" && !english) return;
   try {
-    const c = await load("cts");
+    const c = await load(v);
     if (c.generated !== M.generated) return;                                      // belongs to older data
-    for (const s of TNMA.d.stories) s.cts = c.stories[s[0]];
-    ctsReady = true;
+    for (const s of TNMA.d.stories) s[v] = c.stories[s[0]];
+    ready[v] = true;
   } catch { /* the note on the page says so */ }
 }
 async function dayRows(d) {
-  const rows = await load("articles-" + d);
-  if (S.cts && ctsReady && !rows.cts) {
-    const c = await load("cts-" + d).catch(() => null);
-    if (c?.length === rows.length) { rows.forEach((a, i) => { if (c[i]) a.cts = c[i]; }); rows.cts = true; }
+  const rows = await load("articles-" + d), v = S.view;
+  if (ready[v] && !rows[v]) {
+    const c = await load(v + "-" + d).catch(() => null);
+    if (c?.length === rows.length) { rows.forEach((a, i) => { if (c[i]) a[v] = c[i]; }); rows[v] = true; }
   }
   return rows;
 }
-const inCts = () => S.cts && ctsReady;
-const headline = (x, i) => inCts() && x.cts || x[i];                              // i = position of the original
-const original = (x, i) => inCts() && x.cts ? ` data-tip="${esc("Original: " + x[i])}"` : "";
+const headline = (x, i) => ready[S.view] && x[S.view] || x[i];                    // i = position of the original
+const changed = (x, i) => headline(x, i) !== x[i];
+const original = (x, i) => changed(x, i) ? ` data-tip="${esc("Original: " + x[i])}"` : "";
+/* text to search in: the original in any script, plus the English version if that is shown */
+const searchable = (x, i) => { const k = "f" + S.view; return x[k] ??= fold(x[i] + (S.view === "en" && x.en ? " " + x.en : "")); };
 
 const iso = i => { const d = new Date(M.day0 + "T00:00Z"); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); };
 const idx = d => Math.round((new Date(d + "T00:00Z") - new Date(M.day0 + "T00:00Z")) / 864e5);
@@ -64,7 +69,7 @@ function span(a, b, month = "short", year = false) {
   return iso(a).slice(0, 7) === iso(b).slice(0, 7) ? `${d(a)}–${d(b)} ${m(b)}${y}` : `${d(a)} ${m(a)} – ${d(b)} ${m(b)}${y}`;
 }
 const topicName = t => t < 0 ? "Unclassified" : TOPIC[M.topics[t]] || M.topics[t];
-const plainTopic = t => topicName(t).replace("\u00ad", "");
+const plainTopic = t => topicName(t).replaceAll("\u00ad", "");
 const from = () => Math.max(0, S.end - S.days + 1);
 const srcName = s => M.sources[s][1].replace(/ — .*$/, "");
 const srcRegion = s => M.sources[s][2];
@@ -81,11 +86,12 @@ function readHash() {
   S.end = e >= FIRST && e <= L ? e : L;
   S.region = int("region", 0, M.regions.length, -1);
   S.topic = int("topic", -1, M.topics.length, -2);
-  S.country = int("country", 0, M.entities.length, -1);
+  S.country = place.get(p.get("country")) ?? -1;
   if (S.country >= 0 && !M.iso[S.country]) S.country = -1;
   S.story = p.get("story");
-  S.cts = p.has("cts") ? p.get("cts") === "1" : store("tnma-cts") === "1";
-  if (p.has("names")) S.names = [...new Set(p.get("names").split(".").map(Number))].filter(n => M.entities[n]).slice(0, 3);
+  S.view = p.get("view") || (p.get("cts") === "1" ? "cts" : store("tnma-view"));
+  if (!VIEWS.includes(S.view) || S.view === "en" && !english) S.view = "orig";
+  if (p.has("names")) S.names = [...new Set(p.get("names").split("."))].map(q => place.get(q)).filter(n => n !== undefined).slice(0, 3);
 }
 function hash(tab = S.tab, over = {}) {
   const s = { ...S, ...over }, p = new URLSearchParams();
@@ -93,9 +99,9 @@ function hash(tab = S.tab, over = {}) {
   if (s.end !== L) p.set("end", iso(s.end));
   if (s.region >= 0) p.set("region", s.region);
   if (s.topic > -2) p.set("topic", s.topic);
-  if (tab === "overview" && s.country >= 0) p.set("country", s.country);
-  if (tab === "names" && s.names?.length) p.set("names", s.names.join("."));
-  if (s.cts) p.set("cts", 1); else if (store("tnma-cts") === "1") p.set("cts", 0);
+  if (tab === "overview" && s.country >= 0) p.set("country", M.entities[s.country][2]);
+  if (tab === "names" && s.names?.length) p.set("names", s.names.map(n => M.entities[n][2]).join("."));
+  if (s.view !== (store("tnma-view") || "orig") || s.view !== "orig") p.set("view", s.view);
   if (s.story) p.set("story", s.story);
   return "#" + tab + (String(p) ? "?" + p : "");
 }
@@ -200,7 +206,7 @@ function mapSvg(W, rows) {
   const cov = S.map === "covered";
   for (const [id, name, d] of MAP.countries) {
     const r = by.get(id);
-    if (!cov || !r) { g += `<path d="${d}"${cov ? ` data-tip="${esc(name)}\nNot tracked"` : ""}/>`; continue; }
+    if (!cov || !r) { g += `<path d="${d}"${cov ? ` data-tip="${esc(name)}\nNo figures"` : ""}/>`; continue; }
     const home = !S.home && S.region >= 0 && atHome(S.region, r.e), c = home ? "home" : r.x > 0 ? "b" + bin(r.x) : "";
     const p = `<path class="${c}${S.country === r.e ? " sel" : ""}" d="${d}" data-c="${r.e}" data-tip="${esc(r.name)}\n${home ? "Home country, left out" : r.n ? `${share(r.x)} of articles, ${fmt(r.n)} in all` : "No mentions"}"/>`;
     if (S.country === r.e) sel = p; else g += p;
@@ -266,7 +272,7 @@ function pickStories(minReg, q = "") {
   const a = from(), f = fold(q).split(/\s+/).filter(Boolean);
   return TNMA.d.stories.filter(s => s[4] >= a && s[3] <= S.end && reach(s) >= minReg && (S.topic === -2 || s[8] === S.topic) &&
     (S.region < 0 || storyRegions(s).some(r => r[0] === S.region)) &&
-    (!f.length || (t => f.every(w => t.includes(w)))(fold(s[1] + " " + s[10].map(e => M.entities[e][0]).join(" ")))));
+    (!f.length || (t => f.every(w => t.includes(w)))(searchable(s, 1) + " " + (s.names ??= fold(s[10].map(e => M.entities[e][0]).join(" "))))));
 }
 const storiesOf = e => pickStories(1).filter(s => s[10].includes(e)).sort((x, y) => spread(y) - spread(x));
 function regionText(s, max = 4) {
@@ -317,7 +323,7 @@ async function drawer() {
   }
   if (drawn === s[0]) return; drawn = back = s[0];
   const near = s[5] - s[6];
-  box.innerHTML = `<button type="button" class="close" data-close>Close</button><h2 dir="auto">${esc(headline(s, 1))}</h2>${inCts() && s.cts ? `<p class="orig" dir="auto">${esc(s[1])}</p>` : ""}
+  box.innerHTML = `<button type="button" class="close" data-close>Close</button><h2 dir="auto">${esc(headline(s, 1))}</h2>${changed(s, 1) ? `<p class="orig" dir="auto">${esc(s[1])}</p>` : ""}
     <p class="muted">${span(s[3], s[4], "long")}. ${plural(s[5], "article")} from ${plural(s[7], "source")} in ${plural(reach(s), "region")}${near ? `, ${near} of them near-copies` : ""}. ${s[8] >= 0 ? "Topic: " + esc(plainTopic(s[8])) + ". " : ""}Headline in ${esc(M.langs[s[2]] || s[2])}.</p>
     ${s[10].length ? `<div class="drawer"><h4>Names in this story</h4></div><div class="tags">${s[10].map(e => `<button type="button" class="link" data-name="${e}">${esc(M.entities[e][0])}</button>`).join("")}</div>` : ""}<div id="d-body"><p class="empty">Loading articles…</p></div>`;
   box.hidden = $("#veil").hidden = false; box.scrollTop = 0; document.body.style.overflow = "hidden"; box.focus({ preventScroll: true });
@@ -393,7 +399,7 @@ const V = {
     const P = TNMA.d.pairs.filter(p => p[0] === e || p[1] === e).map(p => [p[0] === e ? p[1] : p[0], p[2]]).map(([o, n]) => [o, n / (tot.get(e) || n), n / Math.sqrt((tot.get(e) || n) * (tot.get(o) || n))]).sort((x, y) => y[2] - x[2]).slice(0, 8), pm = Math.max(.001, ...P.map(p => p[1]));
     const st = storiesOf(e).slice(0, 5);
     return `<section><div class="names"><div><div class="filters" style="margin:0"><select id="n-type" aria-label="Type of name" style="width:100%">${Object.keys(TYPE).map(t => `<option value="${t}" ${t === S.ntype ? "selected" : ""}>${TYPE[t]}</option>`).join("")}</select><input id="n-q" type="search" placeholder="Find a name" aria-label="Find a name" value="${esc(S.nq)}"></div><ul class="rows list" id="n-list"></ul></div>
-      <div><h2>${esc(me.name)}</h2><p class="note">${me.n ? `Named in ${plural(me.n, "article")}, ${share(me.x)} of ${S.region >= 0 ? `those from ${esc(M.regions[S.region])}` : "all"}. ${me.d === null ? "" : `Change ${delta(me.d)} points against the 4 weeks before.`}` : "Not named in this period."}${S.topic > -2 ? " The topic filter applies only to the stories below." : ""}</p>
+      <div><h2>${esc(me.name)}</h2><p class="note">${M.entities[e][3] ? esc(M.entities[e][3][0].toUpperCase() + M.entities[e][3].slice(1)) + ". " : ""}<a href="https://www.wikidata.org/wiki/${M.entities[e][2]}" target="_blank" rel="noopener noreferrer">Wikidata</a></p><p class="note">${me.n ? `Named in ${plural(me.n, "article")}, ${share(me.x)} of ${S.region >= 0 ? `those from ${esc(M.regions[S.region])}` : "all"}. ${me.d === null ? "" : `Change ${delta(me.d)} points against the 4 weeks before.`}` : "Not named in this period."}${S.topic > -2 ? " The topic filter applies only to the stories below." : ""}</p>
       <div class="legend">${sel.length > 1 ? sel.map((x, j) => `<button type="button" data-toggle="${x}" aria-label="Remove ${esc(M.entities[x][0])}"><i style="background:var(--s${j + 1})"></i>${esc(M.entities[x][0])} ×</button>`).join("") : `<span class="muted">Share of articles per day. Use + in the list to compare up to three names.</span>`}</div>
       ${lines(sel.map(x => ({ name: M.entities[x][0], v: series(x, a, b) })), a, W)}
       <div class="sub"><div><h3>${S.region >= 0 ? "In every region" : "By region"}</h3><ul class="rows">${R.map(([r, v, n]) => row({ name: M.regions[r], v: share(v), w: v / mx, on: S.region === r, attr: `data-region="${r}"`, tip: `${plural(n, "article")} from ${M.regions[r]}` })).join("") || `<li class="empty">No mentions in this period.</li>`}</ul></div>
@@ -407,12 +413,13 @@ const V = {
   about() {
     const q = M.quality, A = q.all, rows = Object.entries(q).filter(([k]) => k !== "all").sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]), t = M.totals;
     return `<section class="prose"><h2>What this is</h2><p>An automatic overview of ${M.sources.length} news sources in Turkic languages, with ${fmt(t.articles)} articles collected so far. Only headlines, links and computed results are shown. The articles stay with their publishers.</p>
-    <h2>How it works</h2><p><b>Topics.</b> Where a site files an article under a clear section, that section is the topic. Otherwise a classifier decides, trained on ${fmt(M.training[0])} articles with site sections and ${fmt(M.training[1])} labelled by an AI model that read the headline and opening lines. Below ${pct(M.minConfidence)} confidence, an article stays unclassified.</p>
+    <h2>How it works</h2><p><b>Topics.</b> The 17 main topics of the news agencies’ standard <a href="https://iptc.org/standards/media-topics/" target="_blank" rel="noopener noreferrer">IPTC Media Topics</a>. A language model (mmBERT), trained on about 23,000 articles and sentences in 21 Turkic languages, reads the title and the opening lines and picks one. Most of the training labels were agreed on by several AI models, the others come from the sections of the sites. Below ${pct(M.minConfidence)} confidence an article stays unclassified, unless the rest of its story has a clear topic. <a href="https://github.com/turkic-nlp/media-analytics/releases/tag/${esc(M.topicModel)}" target="_blank" rel="noopener noreferrer">Download the model</a>.</p>
     <p><b>Stories.</b> Articles in one language are grouped by similar wording. Groups in different languages are joined when they share enough rare names and numbers.</p>
-    <p><b>Names and countries.</b> A fixed list of ${M.entities.length} public figures, countries, institutions and clubs is matched in every script. Shares are worked out region by region and then averaged, so a busy day in one country does not look like a trend.</p>
+    <p><b>Names and countries.</b> Another mmBERT model finds the names of people, places, organisations, events and works in the title and the first ${M.words} words of every article, and a linker looks up in <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> whom or what they mean, in any script and with any ending. Both are part of <a href="https://github.com/turkic-nlp/turkicnlp" target="_blank" rel="noopener noreferrer">TurkicNLP</a>. In a test on 2,654 articles, labelled by AI models, 92% of the links were right and 83% of the entities were found. The page shows the ${fmt(M.entities.length)} most frequent names. Names without an entry in Wikidata are left out, because many of them are private persons. Shares are worked out region by region and then averaged, so a busy day in one country does not look like a trend.</p>
     <p><b>Common Turkic script (CTS).</b> The switch at the top shows every headline in one Latin alphabet of 34 letters. TurkicNLP converts the letters with rules for each language. It does not translate.</p>
-    <h2>Limits to keep in mind</h2><ul><li>Counts show what was collected, not everything that was published. Compare shares, not totals.</li><li>${fmt(t.crawlDate)} articles carry no publication date, so the day they were collected is used.</li><li>Being named says nothing about being praised or criticised. Tone is not measured.</li><li>South Azerbaijani articles in Arabic script leave out most vowels, so names in them are often missed.</li><li>The map is simplified, and its borders do not express a position on any territory. Shapes come from Natural Earth.</li><li>“Translate” opens the article in Google Translate.</li></ul>
-    ${A ? `<h2>How good are the topics?</h2><p>Tested on ${A[0]} articles the classifier had not seen, ${pct(A[1] / A[0])} of its first guesses match the label. It is confident about ${pct(A[2] / A[0])} of them, and ${pct(A[3] / Math.max(1, A[2]))} of those match. Only confident answers are shown. The labels come from an AI model and have not been checked by native speakers.</p>
+    ${english ? `<p><b>English headlines.</b> Two open models translate them automatically: <a href="https://huggingface.co/facebook/nllb-200-distilled-1.3B" target="_blank" rel="noopener noreferrer">NLLB-200</a> (Meta, for non-commercial use, CC BY-NC 4.0) for eleven languages, <a href="https://huggingface.co/google/madlad400-3b-mt" target="_blank" rel="noopener noreferrer">MADLAD-400</a> (Google, Apache 2.0) for the others.${english.hidden?.length ? ` ${english.hidden.join(", ").replace(/, ([^,]*)$/, " and $1")} stay in the original, because the results were too unreliable.` : ""} ${fmt(english.translated)} of ${fmt(english.articles)} headlines have a translation. Translations that mention countries or numbers missing from the original are left out, but nobody has checked the rest. Expect mistakes, above all in names and in the smaller languages.</p>` : ""}
+    <h2>Limits to keep in mind</h2><ul><li>Counts show what was collected, not everything that was published. Compare shares, not totals.</li><li>${fmt(t.crawlDate)} articles carry no publication date, so the day they were collected is used.</li><li>Being named says nothing about being praised or criticised. Tone is not measured.</li><li>About one link in twelve is wrong: a city is taken for the province of the same name, or a person for a namesake.</li><li>The map is simplified, and its borders do not express a position on any territory. Shapes come from Natural Earth.</li><li>“Translate” opens the article in Google Translate.</li></ul>
+    ${A ? `<h2>How good are the topics?</h2><p>On ${fmt(A[0])} test articles the model had not seen, ${pct(A[1] / A[0])} of its first choices match the label. It is confident about ${pct(A[2] / A[0])} of them, and ${pct(A[3] / Math.max(1, A[2]))} of those match. Only confident answers are shown. The labels come from AI models and have not been checked by native speakers, and many articles fit more than one topic.</p>
     <div class="scroll"><table><thead><tr><th>Language</th><th class="n">Tested</th><th class="n">Match</th><th class="n">Shown</th><th class="n">Match when shown</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v[0]}</td><td class="n">${pct(v[1] / v[0])}</td><td class="n">${pct(v[2] / v[0])}</td><td class="n">${v[2] ? v[3] + " of " + v[2] : "none shown"}</td></tr>`).join("")}</tbody></table></div>` : ""}</section>
     <section><h2>Sources</h2><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Source</th><th>Region</th><th>Language</th><th class="n">Articles</th></tr></thead><tbody>${M.sources.map((s, i) => `<tr><td>${s[4] ? `<a href="${esc(safeUrl(s[4]))}" target="_blank" rel="noopener noreferrer">${esc(srcName(i))}</a>` : esc(srcName(i))}</td><td>${esc(M.regions[s[2]])}</td><td>${esc(s[3])}</td><td class="n">${fmt(s[5])}</td></tr>`).join("")}</tbody></table></div></section>`;
   }
@@ -430,7 +437,7 @@ function storyList() {
 }
 function nameList() {
   const f = fold(S.nq).split(/\s+/).filter(Boolean), rows = table().filter(r => f.length ? f.every(w => fold(r.name).includes(w)) : r.type === S.ntype).sort((x, y) => y.x - x.x).slice(0, 60), mx = rows[0]?.x || 1;
-  $("#n-list").innerHTML = rows.map(r => `<div class="pick">${row({ name: r.name, v: share(r.x), d: delta(r.d), w: r.x / mx, on: S.names.includes(r.e), attr: `data-name="${r.e}"`, tip: `${r.name}: ${plural(r.n, "article")}` }).replace(/^<li>|<\/li>$/g, "")}<button type="button" class="plus" data-toggle="${r.e}" aria-pressed="${S.names.includes(r.e)}" aria-label="Compare ${esc(r.name)}">${S.names.includes(r.e) ? "✓" : "+"}</button></div>`).map(x => `<li>${x}</li>`).join("") || `<li class="empty">That name is not on the list.</li>`;
+  $("#n-list").innerHTML = rows.map(r => `<div class="pick">${row({ name: r.name, v: share(r.x), d: delta(r.d), w: r.x / mx, on: S.names.includes(r.e), attr: `data-name="${r.e}"`, tip: `${r.name}: ${plural(r.n, "article")}` }).replace(/^<li>|<\/li>$/g, "")}<button type="button" class="plus" data-toggle="${r.e}" aria-pressed="${S.names.includes(r.e)}" aria-label="Compare ${esc(r.name)}">${S.names.includes(r.e) ? "✓" : "+"}</button></div>`).map(x => `<li>${x}</li>`).join("") || `<li class="empty">No such name among the ${fmt(M.entities.length)} most frequent ones.</li>`;
 }
 let run = 0;
 async function articleList() {
@@ -443,7 +450,7 @@ async function articleList() {
     const seen = new Map(), hits = [];
     for (const a of rows) {
       if ((S.region >= 0 && srcRegion(a[3]) !== S.region) || (S.topic > -2 && a[4] !== S.topic)) continue;
-      if (f.length) { a.f ??= fold(a[0]); if (!f.every(w => a.f.includes(w))) continue; }
+      if (f.length) { const t = searchable(a, 0); if (!f.every(w => t.includes(w))) continue; }
       n++; add(per, d, 1); add(seen, a[3], 1); hits.push([seen.get(a[3]), a]);
     }
     // one headline per source in turn, so no outlet fills the page
@@ -470,12 +477,15 @@ function render() {
   tip.hidden = true;
 }
 async function onHash() {
-  const tab = S.tab, was = S.cts; readHash();
-  if (S.cts && !ctsReady) await loadCts();
-  if (was !== S.cts) drawn = null;
-  const note = $("#cts-note"); note.hidden = !S.cts || S.tab === "about";
-  note.innerHTML = ctsReady ? `Headlines are in the Common Turkic script, converted automatically with <a href="https://github.com/turkic-nlp/turkicnlp" target="_blank" rel="noopener noreferrer">TurkicNLP</a>.<span class="wide"> Point at one to see the original.</span>` : "The CTS version is not available right now, so headlines stay in their original scripts.";
-  document.querySelectorAll("[data-cts]").forEach(b => b.setAttribute("aria-pressed", (b.dataset.cts === "1") === S.cts));
+  const tab = S.tab, was = S.view; readHash();
+  await loadView(S.view);
+  if (was !== S.view) drawn = null;
+  const note = $("#cts-note"); note.hidden = S.view === "orig" || S.tab === "about";
+  const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`, point = `<span class="wide"> Point at one to see the original.</span>`;
+  note.innerHTML = !ready[S.view] ? "This version is not available right now, so headlines are shown as published."
+    : S.view === "cts" ? `Headlines are in the Common Turkic script, converted automatically with ${link("https://github.com/turkic-nlp/turkicnlp", "TurkicNLP")}.${point}`
+    : `Headlines are translated by machine and can be wrong. ${english.translated < english.articles * .995 ? `${pct(Math.min(.99, english.translated / english.articles))} are translated so far, the others are shown as published. ` : ""}${point}`;
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === S.view));
   const key = hash(S.tab, { story: null });
   if (key !== shownKey) { shownKey = key; S.shown = 40; render(); if (tab !== S.tab) scrollTo(0, 0); }
   drawer();
@@ -485,9 +495,9 @@ async function onHash() {
 const setRange = (a, b) => go(S.tab, { days: b - a + 1, end: b, story: null });
 document.addEventListener("click", e => {
   if (e.target.id === "veil") return go(S.tab, { story: null });
-  const t = e.target.closest("[data-close],[data-story],[data-name],[data-toggle],[data-country],[data-c],[data-region],[data-topic],[data-set],[data-len],[data-day],[data-cts],button"); if (!t) return;
+  const t = e.target.closest("[data-close],[data-story],[data-name],[data-toggle],[data-country],[data-c],[data-region],[data-topic],[data-set],[data-len],[data-day],[data-view],button"); if (!t) return;
   const D = t.dataset;
-  if (D.cts) { const on = D.cts === "1"; store("tnma-cts", on ? "1" : "0"); go(S.tab, { cts: on }); }
+  if (D.view) { store("tnma-view", D.view); go(S.tab, { view: D.view }); }
   else if ("close" in D) go(S.tab, { story: null });
   else if (D.story) go(S.tab, { story: D.story });
   else if (D.name) { S.ntype = M.entities[+D.name][1]; S.nq = ""; go("names", { names: [+D.name], story: null }); }
@@ -544,9 +554,11 @@ function setTheme(t) { document.documentElement.dataset.theme = t; $("#theme").t
   setTheme(t === "dark" ? "dark" : "light");   // light unless the visitor chose dark
   try { M = await load("meta"); await Promise.all(["daily", "entities", "stories", "pairs"].map(load)); if (!M) throw new Error("empty"); }
   catch (e) { $("#main").innerHTML = `<section><h2>No data yet</h2><p>Run <code>./run.sh</code> in the media-analytics folder, then reload this page.</p></section>`; return; }
+  const info = await load("en-info").catch(() => null);
+  if (info?.generated === M.generated) { english = info; $('[data-view="en"]').hidden = false; }
   L = idx(M.last); FIRST = M.articleDays.length ? idx(M.articleDays[0]) : Math.max(0, L - 59);
-  const byName = new Map(M.entities.map((x, i) => [x[0], i]));
-  homes = M.regionIds.map(r => new Set((HOME[r] || ["Russia"]).map(n => byName.get(n))));
+  place = new Map(M.entities.map((x, i) => [x[2], i]));
+  homes = M.regionIds.map(r => new Set((HOME[r] || ["Q159"]).map(q => place.get(q))));
   $("#f-region").innerHTML = `<option value="-1">All regions</option>` + M.regions.map((r, i) => [r, i]).sort((a, b) => a[0].localeCompare(b[0])).map(([r, i]) => `<option value="${i}">${esc(r)}</option>`).join("");
   $("#f-topic").innerHTML = `<option value="-2">All topics</option>` + M.topics.map((_, i) => `<option value="${i}">${esc(plainTopic(i))}</option>`).join("") + `<option value="-1">Unclassified</option>`;
   addEventListener("hashchange", onHash);

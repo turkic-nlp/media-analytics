@@ -1,0 +1,19 @@
+[
+ {"id": "culture", "iptc": "arts, culture, entertainment and media", "code": "medtop:01000000", "about": "film, TV shows, music, theatre, literature, art, museums, festivals, heritage, language, fashion, journalism and social media; an artist's work"},
+ {"id": "conflict", "iptc": "conflict, war and peace", "code": "medtop:16000000", "about": "wars, attacks by armies, terrorism, coups, armed unrest, ceasefires, peace talks, prisoners of war"},
+ {"id": "crime", "iptc": "crime, law and justice", "code": "medtop:02000000", "about": "crimes, police operations, arrests, trials, court rulings, prisons, corruption cases"},
+ {"id": "disaster", "iptc": "disaster, accident and emergency incident", "code": "medtop:03000000", "about": "road accidents, fires, explosions, earthquakes, floods, rescue work, missing people"},
+ {"id": "economy", "iptc": "economy, business and finance", "code": "medtop:04000000", "about": "companies, trade, prices, currencies, banks, budget and taxes, energy, farming, industry, construction, transport and infrastructure as a service or investment"},
+ {"id": "education", "iptc": "education", "code": "medtop:05000000", "about": "schools, kindergartens, universities, exams, teachers, pupils, students"},
+ {"id": "environment", "iptc": "environment", "code": "medtop:06000000", "about": "nature protection, pollution, climate change, water shortage, wildlife, waste"},
+ {"id": "health", "iptc": "health", "code": "medtop:07000000", "about": "diseases, treatment, hospitals, medicines, vaccination, healthy living advice"},
+ {"id": "human_interest", "iptc": "human interest", "code": "medtop:08000000", "about": "private lives of celebrities, awards and honours, anniversaries, birthdays, obituaries, unusual or touching stories about people or animals"},
+ {"id": "labour", "iptc": "labour", "code": "medtop:09000000", "about": "jobs, wages, minimum wage, pensions, working conditions, unemployment, strikes, trade unions"},
+ {"id": "lifestyle", "iptc": "lifestyle and leisure", "code": "medtop:10000000", "about": "recipes, travel tips, hobbies, games, home and garden, holidays, horoscopes"},
+ {"id": "politics", "iptc": "politics", "code": "medtop:11000000", "about": "presidents, governments, parliaments, parties, elections, new laws and policies, diplomacy and visits between states"},
+ {"id": "religion", "iptc": "religion", "code": "medtop:12000000", "about": "faith, worship, religious holidays, clergy, religious institutions and teaching"},
+ {"id": "science_tech", "iptc": "science and technology", "code": "medtop:13000000", "about": "research, discoveries, space, computers, internet, artificial intelligence, new devices"},
+ {"id": "society", "iptc": "society", "code": "medtop:14000000", "about": "family, children, women, youth, migration, population, minorities, discrimination, social benefits, charity, community life"},
+ {"id": "sport", "iptc": "sport", "code": "medtop:15000000", "about": "competitions, results, clubs, athletes, transfers, training"},
+ {"id": "weather", "iptc": "weather", "code": "medtop:17000000", "about": "forecasts, weather warnings, temperatures (damage caused by weather is disaster)"}
+]

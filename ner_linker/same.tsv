@@ -1,0 +1,5 @@
+# Entries that count as one, and names whose entry is fixed. Used by linker.py for training and for all articles; after a change: ./train.sh linker
+# Wikidata number or English name <TAB> Wikidata number of the entry to use <TAB> note
+Q115134884	Q110999040	"special military operation" is an entry of its own in Wikidata for the same war
+Great Patriotic War	Q189266	the entry is called "Eastern Front"; the annotating models were not consistent
+Q87496247	Q918	the letter X -> the network X

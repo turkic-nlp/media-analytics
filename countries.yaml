@@ -1,0 +1,186 @@
+# The countries of the world map.
+#   id     Wikidata number, as in the names that TurkicNLP links
+#   map    ISO 3166 number, the key of the shape in site/map.js
+#   words  spellings in the Turkic languages, only to check translated headlines (tnma/translate.py)
+#
+# Matching ignores script and accents and allows suffixes, so one spelling per root is enough.
+#   Word         word starts with this (must be capitalised in the text)
+#   "=Word"      this exact word only
+#   "WORD$"      acronym: exact, and written in capitals
+#   "tur,aze:X"  only in these languages
+
+Türkiye: {id: Q43, map: "792", words: [Törkiyä, Türkiye, Түркия, Төркия, Turkiya, Турция, Türkiýe, Turkey, تۈركىيە, ترکیه, تورکیه]}
+Russia: {id: Q159, map: "643", words: [Rusya, Rusiya, Россия, Ресей, Рәсәй, Русия, Rusiye, Russiya, Орусия, Эресей, Арассыыйа, Раççей, Раҫҫей, "=Russia", رۇسىيە, روسیه]}
+Kazakhstan: {id: Q232, map: "398", words: [Kazakistan, Қазақстан, Qozogʻiston, "uzb:Qozog'iston", Kazakhstan, Казахстан, Gazagystan, "tuk:Gazagystan", Казакъстан, قازاقىستان]}
+Uzbekistan: {id: Q265, map: "860", words: [Özbekistan, Oʻzbekiston, "uzb,kaa:O'zbekiston", Өзбекстан, Узбекистан, Özbegistan, Үзбәкстан, Uzbekistan, ئۆزبېكىستان]}
+Kyrgyzstan: {id: Q813, map: "417", words: [Kırgızistan, Кыргызстан, Қырғызстан, "uzb:Qirg'iziston", Киргизия, "tuk:Gyrgyzystan", Kyrgyzstan]}
+Turkmenistan: {id: Q874, map: "795", words: [Türkmenistan, Түрікменстан, Turkmaniston, Төрекмәнстан, Түркмөнстан, Туркменистан, Туркменстан]}
+Azerbaijan: {id: Q227, map: "031", words: [Azerbaycan, Azərbaycan, Azerbaijan, Әзербайжан, Әзірбайжан, Ozarbayjon, Азербайджан, آزربایجان, آذربایجان]}
+Tajikistan: {id: Q863, map: "762", words: [Tacikistan, Тәжікстан, Tojikiston, Täjigistan, Таджикистан, Тажикстан, Tajikistan]}
+Ukraine: {id: Q212, map: "804", words: [Ukrayin, Ukrayna, Украина, Ukraina, Ukraine, اوکراین]}
+United States: {id: Q30, map: "840", words: ["AQŞ$", ABD$, "ABŞ$", "АҚШ$", "АКШ$", "uzb,kaa:AQSh", "США$", "АХШ$", Amerika Birleşik, Америка Құрама, Birleşen Ştat, Amerika Birləşmiş, "Амерika", Америка, Amerika, ئامېرىكا, آمریکا, آمریکانین]}
+China: {id: Q148, map: "156", words: ["tur,aze,az,crh,gag,uig:=Çin", "aze,az:=Çinin", "aze,az:=Çində", "aze,az:=Çindən", "aze,az:=Çinə", "aze,az:=Çinlə", Қытай, Xitoy, Китай, "tuk:Hytaý", "kaa:Qıtay", خىتاي, جۇڭگو, "=China", "az:=چین"]}
+Iran: {id: Q794, map: "364", words: ["=İran", İranın, İranda, İrandan, İrana, İranla, Иран, Eron, Eýran, "tuk:Eýran", ایران, ئىران]}
+Israel: {id: Q801, map: "376", words: [İsrail, Израиль, Isroil, Ysraýyl, "tuk:Ysraýyl", Israel, اسرائیل, ئىسرائىل]}
+Palestine: {id: Q219060, map: "275", words: [Filistin, Fələstin, Палестина, Falastin, Gazze, "aze,az:=Qəzza", "aze,az:=Qəzzada", Газа, "uzb:=G'azo", Палестин, پەلەستىن, فلسطین]}
+Armenia: {id: Q399, map: "051", words: [Ärmänstan, Ermenistan, Ermənistan, Армения, Armaniston, Әрмәнстан, "tuk:Ermenistan"]}
+Georgia: {id: Q230, map: "268", words: [Gürcistan, Gürcüstan, Грузия, Gruziya, "tuk:Gruziýa"]}
+Germany: {id: Q183, map: "276", words: [Almaniyä, Almanya, Almaniya, Германия, Germaniýa, Алмания, Olmoniya, گېرمانىيە, "az:آلمان"]}
+France: {id: Q142, map: "250", words: [Fransiyä, Fransa, Франция, Fransiya, فرانسه, فىرانسىيە]}
+United Kingdom: {id: Q145, map: "826", words: [Britaniyä, İngiltere, İngiltərə, Britaniya, Британия, Ұлыбритания, Великобритания, Birleşik Krallık, Англия, ئەنگلىيە]}
+Italy: {id: Q38, map: "380", words: [İtaliyä, İtalya, İtaliya, Италия]}
+Spain: {id: Q29, map: "724", words: [İspaniyä, İspanya, İspaniya, Испания]}
+Greece: {id: Q41, map: "300", words: [Gretsiyä, Yunanistan, Yunonsuniston, Yunoniston, Греция, Грекия]}
+Syria: {id: Q858, map: "760", words: [Süriyä, Suriye, Suriya, Сирия, Сүрия, Siriýa]}
+Iraq: {id: Q796, map: "368", words: ["tur,aze,az,crh:=Irak", "aze,az:=İraq", "aze,az:=İraqın", "aze,az:=İraqda", Ирак, Iroq, Yrak]}
+Afghanistan: {id: Q889, map: "004", words: [Afganistan, Əfqanıstan, Ауғанстан, Afgʻoniston, "uzb:Afg'oniston", Афганистан, Ооганстан, Owganystan, "tuk:Owganystan"]}
+Pakistan: {id: Q843, map: "586", words: [Pakistan, Pokiston, Пәкістан, Пакистан]}
+India: {id: Q668, map: "356", words: [Hindistan, Үндістан, Hindiston, Индия, Һиндстан, Hindistan]}
+Japan: {id: Q17, map: "392", words: [Yaponiyä, Japonya, Yaponiya, Жапония, Япония, ياپونىيە]}
+South Korea: {id: Q884, map: "410", words: [Güney Kore, Cənubi Koreya, Оңтүстік Корея, Janubiy Koreya, Түштүк Корея, Южная Корея]}
+North Korea: {id: Q423, map: "408", words: [Kuzey Kore, Şimali Koreya, Солтүстік Корея, Shimoliy Koreya, Түндүк Корея]}
+Poland: {id: Q36, map: "616", words: [Polonya, Polşa, Польша, Polsha]}
+Belarus: {id: Q184, map: "112", words: [Belarus, Беларусь, Белоруссия]}
+Moldova: {id: Q217, map: "498", words: [Moldova, Молдова]}
+Saudi Arabia: {id: Q851, map: "682", words: [Suudi Arabistan, Səudiyyə, Сауд Арабия, Saudiya, Сауд Арабиясы, Сауд Аравия, عربستان]}
+United Arab Emirates: {id: Q878, map: "784", words: [Birleşik Arap Emirlikleri, BAE$, BƏƏ$, БАӘ$, BAA$, Birləşmiş Ərəb Əmirlikləri, БАЭ$]}
+Qatar: {id: Q846, map: "634", words: ["=Katar", Qətər, Катар]}
+Egypt: {id: Q79, map: "818", words: ["=Mısır", Misir, Египет, Мысыр, "uzb:=Misr"]}
+Lebanon: {id: Q822, map: "422", words: [Lübnan, Livan, Ливан]}
+Hungary: {id: Q28, map: "348", words: [Macaristan, Мажарстан, Венгрия, Vengriya]}
+Mongolia: {id: Q711, map: "496", words: [Moğolistan, Моңғолия, Монголия, Mongoliya, Monqolustan]}
+Cyprus: {id: Q229, map: "196", words: [Kıbrıs, Kipr, Кипр]}
+Cuba: {id: Q241, map: "192", words: ["=Küba", "=Kuba", "=Kubanın", "=Kubada", "=Kubaya", "=Kubaga", "=Kubaning", "=Кубаның", "=Кубанын", "=Кубага", "=Кубаға", "=Кубада"]}
+Venezuela: {id: Q717, map: "862", words: [Venezuela, Venesuela, Венесуэла]}
+Nepal: {id: Q837, map: "524", words: [Nepal, Непал]}
+Canada: {id: Q16, map: "124", words: [Kanada, Канада]}
+Mexico: {id: Q96, map: "484", words: [Meksika, Мексика]}
+Brazil: {id: Q155, map: "076", words: [Brezilya, Braziliya, Бразилия]}
+Argentina: {id: Q414, map: "032", words: [Arjantin, Argentina, Аргентина]}
+Colombia: {id: Q739, map: "170", words: [Kolombiya, Колумбия, Kolumbiya]}
+Chile: {id: Q298, map: "152", words: ["tur:=Şili", "aze,az:=Çili", "=Чили", "uzb:=Chili"]}
+Peru: {id: Q419, map: "604", words: ["tur,aze,uzb:=Peru", "=Перу"]}
+Panama: {id: Q804, map: "591", words: [Panama, Панама]}
+Australia: {id: Q408, map: "036", words: [Avustralya, Avstraliya, Австралия]}
+New Zealand: {id: Q664, map: "554", words: [Yeni Zelanda, Yeni Zelandiya, Жаңа Зеландия, Yangi Zelandiya, Новая Зеландия]}
+Indonesia: {id: Q252, map: "360", words: [Endonezya, İndoneziya, Индонезия, Indoneziya]}
+Malaysia: {id: Q833, map: "458", words: [Malezya, Malayziya, Малайзия]}
+Singapore: {id: Q334, map: "702", words: [Singapur, Sinqapur, Сингапур]}
+Thailand: {id: Q869, map: "764", words: [Tayland, Tailand, Таиланд, Тайланд, تايلاند]}
+Vietnam: {id: Q881, map: "704", words: [Vietnam, Vyetnam, Вьетнам]}
+Philippines: {id: Q928, map: "608", words: [Filipin, Филиппин]}
+Bangladesh: {id: Q902, map: "050", words: [Bangladeş, Banqladeş, Бангладеш, Bangladesh]}
+Myanmar: {id: Q836, map: "104", words: [Myanmar, Mianma, Мьянма]}
+Sri Lanka: {id: Q854, map: "144", words: [Sri Lanka, Şri Lanka, Шри Ланка]}
+Taiwan: {id: Q865, map: "158", words: [Tayvan, Тайвань, Tayvan, تەيۋەن]}
+Netherlands: {id: Q55, map: "528", words: [Hollanda, Hollandiya, Niderland, Нидерланд, Голландия]}
+Belgium: {id: Q31, map: "056", words: [Belçika, Бельгия, Belgiya]}
+Switzerland: {id: Q39, map: "756", words: [İsviçre, İsveçrə, Швейцария, Shveytsariya, Şveysariya, Shveysariya]}
+Austria: {id: Q40, map: "040", words: [Avusturya, Avstriya, Австрия]}
+Sweden: {id: Q34, map: "752", words: ["tur,aze,az:=İsveç", "aze,az:=İsveçin", "aze,az:=İsveçdə", Швеция, Shvetsiya, Şvetsiya]}
+Norway: {id: Q20, map: "578", words: [Norveç, Norveçiya, Норвегия, Norvegiya]}
+Finland: {id: Q33, map: "246", words: [Finlandiya, Финляндия, Finlyandiya]}
+Denmark: {id: Q35, map: "208", words: [Danimarka, "=Daniya", "=Дания", "=Daniyanın", "=Daniyada", "=Daniyadan", "=Daniyaning", "=Daniyaga", "=Данияның", "=Данияда", "=Данияга", "=Данияға", "=Даниядан"]}
+Ireland: {id: Q27, map: "372", words: ["=İrlanda", Ирландия, Irlandiya]}
+Portugal: {id: Q45, map: "620", words: [Portekiz, Portuqaliya, Португалия, Portugaliya]}
+Czechia: {id: Q213, map: "203", words: [Çekya, Çexiya, Чехия, Chexiya]}
+Slovakia: {id: Q214, map: "703", words: [Slovakya, Slovakiya, Словакия]}
+Slovenia: {id: Q215, map: "705", words: [Slovenya, Sloveniya, Словения]}
+Croatia: {id: Q224, map: "191", words: [Hırvatistan, Xorvatiya, Хорватия]}
+Serbia: {id: Q403, map: "688", words: [Sırbistan, Serbiya, Сербия]}
+Bosnia and Herzegovina: {id: Q225, map: "070", words: [Bosna Hersek, Bosniya, Босния]}
+Albania: {id: Q222, map: "008", words: [Arnavutluk, Albaniya, Албания]}
+North Macedonia: {id: Q221, map: "807", words: [Kuzey Makedonya, Şimali Makedoniya, Солтүстік Македония, Shimoliy Makedoniya]}
+Kosovo: {id: Q1246, map: "Kosovo", words: [Kosova, Kosovo, Косово]}
+Romania: {id: Q218, map: "642", words: [Romanya, Rumıniya, Румыния, Ruminiya]}
+Bulgaria: {id: Q219, map: "100", words: [Bulgaristan, Bolqarıstan, Болгария, Bolgariya]}
+Lithuania: {id: Q37, map: "440", words: [Litvanya, Litva, Литва]}
+Latvia: {id: Q211, map: "428", words: [Letonya, Latviya, Латвия]}
+Estonia: {id: Q191, map: "233", words: [Estonya, Estoniya, Эстония]}
+Jordan: {id: Q810, map: "400", words: [Ürdün, İordaniya, Иордания, Iordaniya]}
+Yemen: {id: Q805, map: "887", words: ["=Yemen", Yəmən, Йемен, Yaman, "tur:=Yemenli"]}
+Oman: {id: Q842, map: "512", words: ["=Oman", "=Omanın", "=Оман", "=Омандын", "=Омандың", "=Omman", "=Umman"]}
+Kuwait: {id: Q817, map: "414", words: [Kuveyt, Küveyt, Кувейт, Quvayt]}
+Bahrain: {id: Q398, map: "048", words: [Bahreyn, Bəhreyn, Бахрейн, Bahrayn]}
+Libya: {id: Q1016, map: "434", words: ["=Libya", Liviya, Ливия]}
+Algeria: {id: Q262, map: "012", words: [Cezayir, Əlcəzair, Алжир, Jazoir, Aljir]}
+Morocco: {id: Q1028, map: "504", words: ["tur:=Fas", Mərakeş, Марокко, Marokash]}
+Tunisia: {id: Q948, map: "788", words: ["=Tunus", Тунис, Tunis]}
+Sudan: {id: Q1049, map: "729", words: ["=Sudan", "=Sudanın", "=Sudanda", Судан]}
+Ethiopia: {id: Q115, map: "231", words: [Etiyopya, Efiopiya, Эфиопия]}
+Somalia: {id: Q1045, map: "706", words: [Somali, Сомали]}
+Nigeria: {id: Q1033, map: "566", words: [Nijerya, Nigeriya, Нигерия]}
+Kenya: {id: Q114, map: "404", words: ["tur,uzb:=Kenya", Keniya, Кения]}
+South Africa: {id: Q258, map: "710", words: [Güney Afrika, Cənubi Afrika, ЮАР$, "ОАР$", Janubiy Afrika]}
+
+Angola: {id: Q916, map: "024"}
+Bahamas: {id: Q778, map: "044"}
+Belize: {id: Q242, map: "084"}
+Benin: {id: Q962, map: "204"}
+Bhutan: {id: Q917, map: "064"}
+Bolivia: {id: Q750, map: "068"}
+Botswana: {id: Q963, map: "072"}
+Brunei: {id: Q921, map: "096"}
+Burkina Faso: {id: Q965, map: "854"}
+Burundi: {id: Q967, map: "108"}
+Cabo Verde: {id: Q1011, map: "132"}
+Cambodia: {id: Q424, map: "116"}
+Cameroon: {id: Q1009, map: "120"}
+Central African Republic: {id: Q929, map: "140"}
+Chad: {id: Q657, map: "148"}
+Comoros: {id: Q970, map: "174"}
+Republic of the Congo: {id: Q971, map: "178"}
+Costa Rica: {id: Q800, map: "188"}
+"Côte d'Ivoire": {id: Q1008, map: "384"}
+DR Congo: {id: Q974, map: "180"}
+Djibouti: {id: Q977, map: "262"}
+Dominican Republic: {id: Q786, map: "214"}
+Ecuador: {id: Q736, map: "218"}
+El Salvador: {id: Q792, map: "222"}
+Equatorial Guinea: {id: Q983, map: "226"}
+Eritrea: {id: Q986, map: "232"}
+Fiji: {id: Q712, map: "242"}
+Gabon: {id: Q1000, map: "266"}
+Gambia: {id: Q1005, map: "270"}
+Ghana: {id: Q117, map: "288"}
+Guatemala: {id: Q774, map: "320"}
+Guinea: {id: Q1006, map: "324"}
+Guinea-Bissau: {id: Q1007, map: "624"}
+Guyana: {id: Q734, map: "328"}
+Haiti: {id: Q790, map: "332"}
+Honduras: {id: Q783, map: "340"}
+Iceland: {id: Q189, map: "352"}
+Jamaica: {id: Q766, map: "388"}
+Laos: {id: Q819, map: "418"}
+Lesotho: {id: Q1013, map: "426"}
+Liberia: {id: Q1014, map: "430"}
+Luxembourg: {id: Q32, map: "442"}
+Madagascar: {id: Q1019, map: "450"}
+Malawi: {id: Q1020, map: "454"}
+Mali: {id: Q912, map: "466"}
+Mauritania: {id: Q1025, map: "478"}
+Mauritius: {id: Q1027, map: "480"}
+Montenegro: {id: Q236, map: "499"}
+Mozambique: {id: Q1029, map: "508"}
+Namibia: {id: Q1030, map: "516"}
+Nicaragua: {id: Q811, map: "558"}
+Niger: {id: Q1032, map: "562"}
+Papua New Guinea: {id: Q691, map: "598"}
+Paraguay: {id: Q733, map: "600"}
+Rwanda: {id: Q1037, map: "646"}
+South Sudan: {id: Q958, map: "728"}
+Samoa: {id: Q683, map: "882"}
+Senegal: {id: Q1041, map: "686"}
+Sierra Leone: {id: Q1044, map: "694"}
+Solomon Islands: {id: Q685, map: "090"}
+Suriname: {id: Q730, map: "740"}
+Tanzania: {id: Q924, map: "834"}
+Timor-Leste: {id: Q574, map: "626"}
+Togo: {id: Q945, map: "768"}
+Trinidad and Tobago: {id: Q754, map: "780"}
+Uganda: {id: Q1036, map: "800"}
+Uruguay: {id: Q77, map: "858"}
+Vanuatu: {id: Q686, map: "548"}
+Zambia: {id: Q953, map: "894"}
+Zimbabwe: {id: Q954, map: "716"}
+Eswatini: {id: Q1050, map: "748"}

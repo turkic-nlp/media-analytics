@@ -2,8 +2,6 @@
 # Turkic News Media Analytics. First run creates its own Python environment (.venv).
 #   ./run.sh            process new articles and refresh the page
 #   ./run.sh serve      open the page at http://localhost:8765 (or just open site/index.html)
-#   ./run.sh suggest    frequent names that entities.yaml does not cover yet
-#   ./run.sh retrain    train the topic model again now (otherwise weekly), then process
 #   ./run.sh cts        only convert the headlines to the Common Turkic script again
 #   ./run.sh rebuild    start over with an empty database
 #   ./run.sh status     what is in the database
@@ -30,14 +28,22 @@ else
     echo "Creating .venv with $base ..."
     "$base" -m venv .venv
   fi
-  if ! cat requirements.txt requirements-cts.txt | cmp -s - .venv/installed.txt; then
+  if ! cat requirements.txt requirements-turkicnlp.txt | cmp -s - .venv/installed.txt; then
     "$PY" -m pip install -q --disable-pip-version-check -r requirements.txt
-    "$PY" -m pip install -q --disable-pip-version-check --no-deps -U -r requirements-cts.txt
-    cat requirements.txt requirements-cts.txt > .venv/installed.txt
+    "$PY" -m pip install -q --disable-pip-version-check --no-deps -U -r requirements-turkicnlp.txt
+    cat requirements.txt requirements-turkicnlp.txt > .venv/installed.txt
   fi
 fi
 
-case "${1:-run}" in suggest|status) exec "$PY" -m tnma "$@" ;; esac
+if [[ "${1:-}" == "setup" ]]; then            # used by classify.sh, translate.sh and the training: only the Python environment
+  if [[ "${2:-}" == "models" && -z "${TNMA_PYTHON:-}" ]] && ! cmp -s requirements-models.txt .venv/installed-models.txt; then
+    echo "Installing PyTorch and transformers ..."
+    "$PY" -m pip install -q --disable-pip-version-check -r requirements-models.txt
+    cp requirements-models.txt .venv/installed-models.txt
+  fi
+  exit 0
+fi
+case "${1:-run}" in status) exec "$PY" -m tnma "$@" ;; esac
 
 # one run at a time
 mkdir -p data

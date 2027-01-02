@@ -12,13 +12,25 @@ text:
   words: 250                 # words from the start of an article used for analysis
 
 topics:
-  min_confidence: 0.40       # below this the article stays "unclassified"
-  retrain_days: 7            # retrain when the model is older than this
-  max_per_source_topic: 150  # keeps big sources from dominating the training set
-  # Sources whose own sections are too loose to be trusted as a topic
-  # Sections that mix everything ("Yaşam" on Turkish sites is also where crime goes)
-  untrusted_sections: [yaşam, hayat, hayat-haberleri, life, bilgi, iazmys, care]
-  untrusted_sources: [tengrinews_kk, shahri_kazan_tat, araz_news, gunaz_az]
+  # The classifier, a fine-tuned mmBERT (topic_classifier/). Downloaded once into data/models/. For a new version change all three
+  # lines: every article is then classified again, and the page is not published by itself until you have published it once.
+  model:
+    name: topic-model-v0.1.0
+    url: https://github.com/turkic-nlp/media-analytics/releases/download/topic-model-v0.1.0/turkic-news-topics-mmbert-v0.1.0.zip
+    sha256: 73be67d397ec94665d90a6fc3aa17aae1d932ea08e903b173ac47b42e9189917
+  min_confidence: 0.60       # below this the article stays "unclassified"; the test results in tnma/topic_quality.json belong to this value
+  minutes_per_run: 20        # ./run.sh classifies new articles for at most this long
+  # Tables and notices that are no news: prayer times, official announcements, TV schedules, puzzles, advertising
+  skip_sections: [namaz-vakitleri, resmi-ilan, resmi-ilanlar, resmiilan, yayin-akisi, bulmaca-coz, allahrehmetelesin, advertorial, reklam]
+
+names:
+  # People, places, organisations ... found and linked to Wikidata by TurkicNLP (`ner` and `nel`, version 0.7.0 or newer). It downloads its
+  # models once into ~/.turkicnlp/models/. If a newer TurkicNLP brings new models, every article is read again.
+  minutes_per_run: 20        # ./run.sh reads new articles for at most this long
+  min_articles: 20           # the page shows names that so many articles of at least two sources mention within chart_days ...
+  most: 1500                 # ... and at most this many, besides the countries of countries.yaml
+  # ner_model: folder        # a model of your own instead, see ner_linker/README.md
+  # nel_model: folder
 
 stories:
   window_days: 45            # re-clustered on every run
@@ -33,6 +45,16 @@ site:
   article_days: 60           # articles listed one by one on the page
   chart_days: 120            # daily totals
   story_min_articles: 2
+
+translate:
+  # English headlines, see ./translate.sh. Models: a Hugging Face name (with optional @revision) or a local folder,
+  # in CTranslate2 format.
+  nllb: OpenNMT/nllb-200-distilled-1.3B-ct2-int8
+  madlad: Nextcloud-AI/madlad400-3b-mt-ct2-int8@aa32bbdeba7880eff2096ec044cb155a340a9400
+  minutes_per_run: 0        # ./run.sh translates new headlines for at most this long; 0 = never
+  # Not translated, the page shows the originals: in the sample of 31 Dec 2026 MADLAD invented too many headlines
+  # for Khakas, Tuvan, Nogai, Kumyk, Chuvash and Sakha. Remove a code to translate and show the language.
+  skip_languages: [kjh, tyv, nog, kum, chv, sah]
 
 publish:
   # The page goes to the gh-pages branch of this repository (the code is on main).

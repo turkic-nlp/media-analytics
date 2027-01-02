@@ -1,0 +1,5 @@
+# Only for ./translate.sh (English headlines). No PyTorch needed.
+ctranslate2>=4.6
+tokenizers>=0.20,<1        # 1.0 has other function names
+sentencepiece>=0.2
+huggingface_hub>=0.26

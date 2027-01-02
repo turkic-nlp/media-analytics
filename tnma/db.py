@@ -13,10 +13,12 @@ CREATE TABLE IF NOT EXISTS articles(
   dup_of TEXT, story TEXT, version INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS a_day ON articles(day);
 CREATE INDEX IF NOT EXISTS a_story ON articles(story);
--- word stems used for topics and stories; dropped once an article leaves the window
+-- word stems used for stories; dropped once an article leaves the window
 CREATE TABLE IF NOT EXISTS terms(id TEXT PRIMARY KEY, t BLOB);
 CREATE TABLE IF NOT EXISTS mentions(id TEXT, entity TEXT, n INTEGER, PRIMARY KEY(id, entity)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS m_ent ON mentions(entity);
+-- people, places, organisations ...: id = Wikidata number, type = PER, LOC, ORG, EVENT or MISC
+CREATE TABLE IF NOT EXISTS entities(id TEXT PRIMARY KEY, name TEXT, type TEXT, description TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS stories(
   id TEXT PRIMARY KEY, title TEXT, title_lang TEXT, first_day TEXT, last_day TEXT,
   articles INTEGER, originals INTEGER, sources INTEGER, regions INTEGER, languages INTEGER, topic TEXT);

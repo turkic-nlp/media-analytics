@@ -5,3 +5,5 @@ __pycache__/
 data/
 site/data/*
 !site/data/.gitkeep
+# replaced parts, kept only on this computer
+_old/

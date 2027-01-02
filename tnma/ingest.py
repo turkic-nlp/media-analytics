@@ -64,19 +64,16 @@ def pick_day(r: dict) -> tuple[str, str]:
     return scraped, "crawled"
 
 
-def make_terms(title: str, body: str, lang: str, words: int) -> tuple[dict, list]:
-    """{stem: [count, capitalised count]} with the title counted three times,
-    plus the token list for entity matching."""
-    toks = tokens(title, lang)
-    btoks = tokens(body, lang)[:words]
+def make_terms(title: str, body: str, lang: str, words: int) -> dict:
+    """{stem: [count, capitalised count]} with the title counted three times."""
     c: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    for t, cap in toks:
+    for t, cap in tokens(title, lang):
         if len(t) > 2 or t.isdigit():
             e = c[stem(t)]; e[0] += 3; e[1] += 3 * (cap > 0)
-    for t, cap in btoks:
+    for t, cap in tokens(body, lang)[:words]:
         if len(t) > 2 or t.isdigit():
             e = c[stem(t)]; e[0] += 1; e[1] += (cap > 0)
-    return dict(c), toks + [("|", 0)] + btoks
+    return dict(c)
 
 
 def load_source_names(con, cfg_dir: Path):
@@ -115,7 +112,7 @@ def prune(con, root: Path, known: dict, todo: list) -> dict:
     return gone
 
 
-def run(con, cfg, base: Path, entities, log=print) -> int:
+def run(con, cfg, base: Path, log=print) -> int:
     root = (base / cfg["input_dir"]).resolve()
     if not root.is_dir():
         raise SystemExit(f"input_dir not found: {root}")
@@ -181,62 +178,15 @@ def run(con, cfg, base: Path, entities, log=print) -> int:
                     body = body[len(title):].strip()
             lang = r.get("language") or ""
             day, dsrc = pick_day(r)
-            terms, toks = make_terms(title, body, lang, words)
+            terms = make_terms(title, body, lang, words)
             con.execute("INSERT INTO articles(id,url,wayback,title,title_src,lang,region,source,day,day_src,scraped,"
                         "words,site_section,site_category) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (r["id"], r.get("url"), r.get("wayback_url"), title or r.get("url"), tsrc, lang, region, source, day, dsrc,
                          (r.get("date_scraped") or "")[:19], len(body.split()), r.get("section"), r.get("category")))
             con.execute("INSERT OR REPLACE INTO terms VALUES(?,?)",
                         (r["id"], zlib.compress(json.dumps(terms, separators=(",", ":")).encode())))
-            con.executemany("INSERT OR REPLACE INTO mentions VALUES(?,?,?)",
-                            [(r["id"], e, n) for e, n in entities.find(toks, lang).items()])
         con.execute("INSERT INTO sources(id,name,region,lang) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                     "region=excluded.region, lang=excluded.lang", (source, source, region, new[0].get("language")))
         con.commit()
         added += len(new)
     return added
-
-
-def rescan_entities(con, cfg, base: Path, entities, log=print):
-    """entities.yaml changed: find the names again in all articles already in the database."""
-    root = (base / cfg["input_dir"]).resolve()
-    have = {r[0] for r in con.execute("SELECT id FROM articles")}
-    con.execute("DELETE FROM mentions")
-    boiler = defaultdict(set)
-    for s, h in con.execute("SELECT source,h FROM boilerplate WHERE n>=?", (BOILER_MIN,)):
-        boiler[s].add(h)
-    for p in article_files(root):
-        b = boiler[p.parts[-2]]
-        try:
-            for r in read(p):
-                if r["id"] not in have:
-                    continue
-                lang = r.get("language") or ""
-                body = " ".join(s for s in sentences(r["content"]) if _h(s) not in b)
-                toks = tokens(clean(r.get("title") or ""), lang) + [("|", 0)] + tokens(body, lang)[:cfg["text"]["words"]]
-                con.executemany("INSERT OR REPLACE INTO mentions VALUES(?,?,?)",
-                                [(r["id"], e, n) for e, n in entities.find(toks, lang).items()])
-        except (OSError, EOFError, zlib.error) as e:
-            log(f"  unreadable: {p.name} ({e})")
-    con.commit()
-
-
-def suggest(cfg, base: Path, entities, files=400, top=60, log=print):
-    """Frequent capitalised word pairs that entities.yaml does not cover yet."""
-    root = (base / cfg["input_dir"]).resolve()
-    recent = sorted(article_files(root), key=lambda p: p.stat().st_mtime)[-files:]
-    seen, langs, example = Counter(), defaultdict(set), {}
-    word = re.compile(r"[^\W\d_]+")
-    for p in recent:
-        for r in read(p):
-            text = clean(r["content"][:1500]); lang = r.get("language") or ""
-            ws = [m.group() for m in word.finditer(text)]
-            pairs = {}
-            for a, b in zip(ws, ws[1:]):
-                if len(a) > 2 and len(b) > 2 and a[0].isupper() and b[0].isupper() and not a.isupper():
-                    if not entities.find(tokens(f"{a} {b}", lang), lang):
-                        pairs[fold(a, lang)[:7], fold(b, lang)[:5]] = f"{a} {b}"
-            for k, ex in pairs.items():
-                seen[k] += 1; langs[k].add(lang); example.setdefault(k, ex)
-    for k, n in sorted(seen.items(), key=lambda x: (-len(langs[x[0]]) * x[1]))[:top]:
-        log(f"{n:6}  {len(langs[k]):2} languages  {example[k]}")

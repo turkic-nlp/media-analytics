@@ -1,0 +1,3 @@
+# Common Turkic script, names and their links. Installed without its dependencies: the script conversion needs none of the large ones,
+# and ./classify.sh installs PyTorch for the names (requirements-models.txt)
+turkicnlp>=0.7.0

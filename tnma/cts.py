@@ -5,7 +5,6 @@ article (0 = the same as the original), and cts.js holds the story headlines. Th
 them only when a visitor switches to CTS."""
 from __future__ import annotations
 
-import json
 import re
 from importlib.metadata import version
 from pathlib import Path
@@ -13,7 +12,7 @@ from pathlib import Path
 from turkicnlp.scripts import Script
 from turkicnlp.scripts.transliterator import Transliterator
 
-from .export import LANGS, _write
+from .export import LANGS, _read, _write
 
 CODE = {name: code for code, name in reversed(LANGS.items())}      # "Kazakh" -> "kaz"
 CODE["Azerbaijani"] = "aze"
@@ -56,9 +55,29 @@ class Converter:
         return out
 
 
-def _read(path: Path):
-    s = path.read_text(encoding="utf-8")
-    return json.loads(s[s.index(",") + 1:s.rindex(")")])
+_SCRIPTS = {"Latn": Script.LATIN, "Cyrl": Script.CYRILLIC, "Arab": Script.PERSO_ARABIC}
+_TABLES = {"azb": "aze", **{x: x for x in ("aze", "uzb", "tuk", "kaa", "crh", "kaz", "tat", "uig")}}
+
+
+def all_scripts(converter: Converter, text: str, lang: str, script: str):
+    """("cts" | "Cyrl" | "Latn", text) in every other script that TurkicNLP can write. Only for training (ner_linker/, topic_classifier/)."""
+    seen = {text}
+    for target in ("cts", "Cyrl", "Latn"):
+        if target == "cts":
+            new = converter(text, lang)
+        elif target == script or lang not in _TABLES or (lang, target) == ("tat", "Cyrl"):      # this table leaves q, ğ and ñ as they are
+            continue
+        else:
+            key = _TABLES[lang], script, target
+            if key not in converter.cache:
+                try:
+                    converter.cache[key] = Transliterator(key[0], _SCRIPTS[script], _SCRIPTS[target])
+                except (ValueError, KeyError):
+                    converter.cache[key] = None
+            new = converter.cache[key].transliterate(text) if converter.cache[key] else text
+        if new not in seen:
+            seen.add(new)
+            yield target, new
 
 
 def run(cfg, base: Path, log=print):

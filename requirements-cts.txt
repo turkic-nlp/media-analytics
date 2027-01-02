@@ -1,2 +1,0 @@
-# Installed without its dependencies: the script conversion needs none of the large ones (PyTorch, ...)
-turkicnlp>=0.6.5

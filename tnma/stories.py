@@ -1,8 +1,8 @@
 """Group articles about the same event, also across languages, and find near-copies.
 
 Same language:     cosine similarity of word stems.
-Across languages:  cosine similarity of names, tracked entities and numbers only. Folded to one
-                   alphabet these are nearly the same in every language; ordinary words are not.
+Across languages:  cosine similarity of capitalised words, linked names (names.py) and numbers only. Folded
+                   to one alphabet these are nearly the same in every language; ordinary words are not.
 Both steps use average linkage, so one loosely related article cannot chain two stories together.
 """
 from __future__ import annotations
