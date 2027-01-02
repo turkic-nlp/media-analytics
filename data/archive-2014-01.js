@@ -1,0 +1,1 @@
+TNMA.put("archive-2014-01",[["“Aaçlık” – okuyêr Saveliy KÖSÄ (laflar Todur ZANET)","https://anasozu.com/aaclik-okuyer-saveliy-kosa-laflar-todur-zanet/","20260612205846",19,-1,0,0,0,21],["Moldova dışişleri ministerstvsunun protokol toplantı salonu","https://anasozu.com/moldova-disisleri-ministerstvsunun-protokol-toplanti-salonu/","20260814213336",19,11,0,0,0,15]]);

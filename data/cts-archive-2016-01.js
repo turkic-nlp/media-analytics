@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2016-01",["Estep körsöñüz, teylöö kızmatkerlerinen köp ele colu zapkı çekkensiz.","2015-cıldın 26-noyabrında Cogorku Keñeş tuugandık transplantatsiyaloogo ceke klinikalarga da uruksat berüü…",0,"Kök melcigen toolorubuzdu too teke, arkar-kulcalar mekendegendikten Kırgızstan kayberenderdin mekeni dep…"]);

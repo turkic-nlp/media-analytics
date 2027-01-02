@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2019-05",[0,"Cıldan-cılga Kırgız ölkösünö kızıkkan turistterdin sanı ösüüdö.","NVK SAXA – Starinnıy rod Şepelevıx beret naçalo s tex godov, kogda Rossiyskie tsari i imperatorı sçitali…","Isık-Köldün Toñ rayonundagı Kök-Moynok ayıl aymagına karaştuu Kızıl-Ompol toosunan uran kazuu işteri…"]);

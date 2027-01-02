@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2018-11",["Ata - äsä qarauınan mäxrüm qalğan etem balalarzı tärbiägä alıusı ğailälärzeñ «Ğailä vaqıtı» IV forumı.","«Qauzı könö» sotsial proektı häm ata - äsälärgä psixologik yarzam.","Säsän kürke hüz bulır"]);

@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2016-07",["Okurmandardan kelgen suroolorgo «Arstanov cana Ko» yuridikalık kompaniyasının yuristi AYNURA MAMAŞOVA coop beret.","Azırkı tapta ölköbüzdö \"elitka\" atalgan köp kabattuu üylör carışa kuruluuda."]);

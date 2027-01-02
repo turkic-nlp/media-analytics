@@ -1,0 +1,1 @@
+TNMA.put("archive-2017-05",[["Komratta ne Kongresi oldu?","https://anasozu.com/komratta-ne-kongresi-oldu/","20260702114725",19,0,0,0,0,22],["Demokratiyanın arkasında terorizma olursa, onu yardımnamaa gerçektän demokratiyaylan uymaz!","https://anasozu.com/demokratiyanin-arkasinda-terorizma-olursa-onu-yardimnamaa-gercektan-demokratiyaylan-uymaz/","20260927162141",19,11,0,0,0,12]]);

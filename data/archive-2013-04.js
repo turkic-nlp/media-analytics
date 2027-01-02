@@ -1,0 +1,1 @@
+TNMA.put("archive-2013-04",[["Gagauzların bölä ayırıklara düşmeyä hiç zorları yok","https://anasozu.com/gagauzlarin-bola-ayiriklara-dusmeya-hic-zorlari-yok/","20260612205912",19,11,0,0,0,27],["Совет доору ыдырап, эгемендүүлүккө эгедер болгондон тарта өлкөбүздө дин эркиндиги пайда болду.","https://www.super.kg/article/show/21411","20260518183549",40,12,0,0,0,4]]);

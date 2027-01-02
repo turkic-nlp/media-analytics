@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2021-10",["«Rayonnu yaşawu» 70 yıl camiyat bulan","DIBIS RECİSSURASINIÑ XAS ŞEBERİ","Turak cay, cer tilkesin satıp aluu ar dayım aktualduulugun cogotpoyt.","“Qumuqtüzüm, cennetisen erleni “",0,"5-nçi oktyabr – Muallimni günü","Bilimleni kürçüsün salağanlar"]);

@@ -1,0 +1,1 @@
+TNMA.put("archive-2000-01",[["Bu web sitesi, Birgün Yayıncılık ve İletişim Ticaret A.Ş.","https://www.birgun.net/page/gizlilik-kullanim-sartlari-428194","20261020204320",60,-1,0,0,0,1],["BirGün ile ilgili önerileriniz, şikayetleriniz veya diğer iletmek istediğiniz görüşleriniz için lütfen…","https://www.birgun.net/page/bize-ulasin-428192","20261020204308",60,10,0,0,0,1]]);

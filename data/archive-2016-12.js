@@ -1,0 +1,1 @@
+TNMA.put("archive-2016-12",[["Sevinmeliktä da, belada da Türkiyemiz yanımızda!","https://anasozu.com/sevinmelikta-da-belada-da-turkiyemiz-yanimizda/","20260719093825",19,-1,0,0,0,10],["\"Кыргыз мамлекети башка өлкөлөрдөн артта калды\" дегендер жаңылышат.","https://www.super.kg/article/show/38815","20260518184253",40,4,0,0,0,8]]);

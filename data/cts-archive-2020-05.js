@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2020-05",["timosi gros kitabida béyciñniñ uyğur oquğuçilarni yurtidin yiraq caylardiki yataqliq mekteplerge apirip…",0,"Oraza bayramnı aldındağı günnü axşam namaznı waqtisi gelgende, bayram başlana.",0,0,"Mülk talaş, ortomçu bolom dep zıyan tartuu, üy-bülölük cañcaldar..."]);

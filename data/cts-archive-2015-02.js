@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2015-02",["Banktardan nasıya aluunun col-cobolorun bilbegen carandarıbızdın sanı arbın.","Banktardan nasıya aluunun col-cobolorun bilbegen carandarıbızdın sanı arbın.","«KEPİLDENGEN UBAKTAN ERTE BUZULGAN BUYUMGA BANK COOP BEREBİ?»"]);

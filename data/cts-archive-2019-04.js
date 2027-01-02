@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2019-04",["Borbor kalaadagı madaniy-sporttuk imarattar köp cıldan beri oñdop-tüzöödön ötkörülböy, uçurda keyiştüü abalda.","“Koopsuz şaar” dolbooru iştep baştaganı bizdin redaktsiyaga köptögön kayrıluular kelip catat.","28-mart künü Orusiya Federatsiyasının prezidenti Vladimir Putin Kırgız ölkösünö kelet."]);

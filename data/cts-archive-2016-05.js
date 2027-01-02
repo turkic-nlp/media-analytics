@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2016-05",[0,"Okurmandardan kelgen suroolorgo «Arstanov cana Ko» yuridikalık kompaniyasının yuristi AYNURA MAMAŞOVA coop beret.","Uyulduk telefon abonentterine oyundun, lotereyanın ce aktsiyanın ceñüüçüsü bolup tabılgandıgın, aga baş bayge –…"]);

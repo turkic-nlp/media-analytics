@@ -1,0 +1,1 @@
+TNMA.put("archive-2015-12",[["TİKA yardımınnan Çadırın 7-ci uşak başçası enidän açıldı","https://anasozu.com/tika-yardiminnan-cadirin-7-ci-usak-bascasi-enidan-acildi/","20261103020313",19,5,0,0,0,14]]);

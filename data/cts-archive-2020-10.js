@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2020-10",["İŞTEMÇİL SANARİP MUGALİM","Aygum aygumow: «Teatr – xalqımnı süyünçü»","Sabançılağa kömek etilse, bereket köp bolur","Ullu şairni esge ala turup","Bektemir Salihow: «Bir erge de yoq bolup getmegenbiz»","Yaraşnı oxuwçulağa yaraşağan yaratıwçuluğu"]);

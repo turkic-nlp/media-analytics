@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2015-10",["Sizderdin surooñuzdarga Bişkektegi «NASA» yuridikalık korporatsiyasının generaldık direktoru Nurbek Abdaliev…",0,"TİKAdan Valkaneşä mikrosrop hem göz operatsiyaları için aparat"]);

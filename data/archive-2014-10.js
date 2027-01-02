@@ -1,0 +1,1 @@
+TNMA.put("archive-2014-10",[["Жакында атайын кызматтын кызматкерлери кезектеги чуулгандуу иштин башын кылтыйтышты.","https://www.super.kg/article/show/29555","20260517184245",40,2,0,0,0,16],["TİKA koordinatoru Canan ALPASLANın Gagauziyada bir çalışma günü","https://anasozu.com/tika-koordinatoru-canan-alpaslanin-gagauziyada-bir-calisma-gunu/","20260814185339",19,11,0,0,0,10]]);

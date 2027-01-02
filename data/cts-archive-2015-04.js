@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2015-04",["«KIZIBIZDI KORKUTUP AKÇA UURDATKAN CİGİTTİ SOTKO BERE ALABIZBI?»","– Sot atkaruuçular üy-mülktü tölönbögön alimenttin orduna alıp koyuşu mümkünbü?","– Men Bişkekten tam satıp algam.","– Menin atam 2-toptogu mayıp, anın köp kabattuu üylördün canında garacı bar.","– Coldoşumdun kaza bolgonuna 8 ay boldu.",0]);

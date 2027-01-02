@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2020-09",["AUILIM – ALTIN BESİGİM","NVK SAXA — Arktika territoriyatın saydııtıgar ananar Xotugu forum munnağa Dokuuskayga balağan ıyın 24-28…","İl Darxan Aysen Nikolaev uonna doydu beresidienin Uhuk İliññe bolomuoçuyalaax berestebiitele Yuriy Trutnev…"]);

@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2016-02",["«BALDARGA CÖLÖKPUL ALIŞ ÜÇÜN ÜY KİTEPÇESİ KEREKPİ?»",0,0,"Ökmöt Mamlekettik ipotekalık kompaniya tüptöp, carandarga uzak möönötkö ceñildetilgen nasıya berip turak cay…",0]);

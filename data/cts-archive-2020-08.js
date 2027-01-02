@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2020-08",["ARALIKTAN OKUTUUNUN KÜNGÖY-TESKEYİ","QUQIQ QORĞAU CÜYESİN CETİLDİRU – MAÑIZDI MİNDET","QAZAQ ZAÑNAMASINIÑ ÖNEGELİ ÖRİSİ","Okurmandardan kelgen suroolorgo \"Nasa\" yuridikalık kompaniyasının direktoru Nurbek Abdaliev coop beret."]);

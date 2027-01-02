@@ -1,0 +1,1 @@
+TNMA.put("archive-2015-09",[["Kanal D’nin yapımını Erler Film, yapımcılığını Türker İnanoğlu’nun üstlendiği, yönetmenliğini Aydın Bulut’un…","https://www.karar.com/karar-tv/bir-deniz-hikayesi-izleyicisiyle-bulusuyor-1516809","20251106215201",67,0,0,0,0,8]]);

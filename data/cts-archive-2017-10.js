@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2017-10",["10-18-oktyabr kündör aralıgında kırgız-kazak çek arasında caygaşkan ötkörmö beketterde cöö cürgünçülör menen…","«MAYIPMIN, AYALIMDAN ALİMENT ÖNDÜRÖ ALAMBI?»",0,"19-sentyabr künü \"Ala-Arça\" mamlekettik rezidentsiyasına cakın caygaşkan toluk salınıp bütö elek 48 kottedc…","«VRAÇTAR UNUTUP KALTIRGAN TAMPONDON İÇİM İRİÑDEP KETTİ...»"]);

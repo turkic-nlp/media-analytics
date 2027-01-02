@@ -1,0 +1,1 @@
+TNMA.put("archive-2017-02",[["25 yılın içindä TİKA Moldovada 45-tän zeedä orta hem büük proektlar tamamnadı","https://anasozu.com/25-yilin-icinda-tika-moldovada-45-tan-zeeda-orta-hem-buuk-proektlar-tamamnadi/","20261103013858",19,11,0,0,0,23]]);

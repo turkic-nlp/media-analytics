@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2018-07",["Talas oblusuna karaştuu Bakay-Ata rayonundagı Ürmaral darıyasının ceeginen 11 kilogramm altın kazıp aluu üçün…",0,0,"«Tüştük Koreyaga barıp işteym dep 3000 dollardan aşık akçamdı belgisiz biröögö berip koyup karızga batıp…",0,0]);

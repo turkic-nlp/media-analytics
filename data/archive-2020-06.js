@@ -1,0 +1,1 @@
+TNMA.put("archive-2020-06",[["3 Malzemeli Çikolatalı Kek Tarifi","https://www.milliyet.com.tr/yemek/tarif/3-malzemeli-cikolatali-kek-tarifi-6239956","20260810052442",68,10,0,0,0,20],["Инстаграмда курбусу, күчүгү, бакчасы, тиштери жөнүндө кызыктуу окуяларды айтып берген Мадина аттуу кичинекей…","https://www.super.kg/article/show/51513","20260415155941",40,8,0,0,0,4]]);

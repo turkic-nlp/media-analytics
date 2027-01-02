@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2021-07",[0,0,0,"Suwtüp atom gemelerde qulluq etgen",0,0,0,"Baw-baxçalarda güzlük ösümlükleni tüşümün qaytarıw geñ küyde yürülegeni tergewnü tartmay bolmay.","İmamutdin XİZRİEW: «Xalqıñ uçun paydalı bol yaşawda!»",0,0]);

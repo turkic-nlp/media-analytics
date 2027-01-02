@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2017-09",[0,0,0,"«KALIÑ BERİŞSE DA SEPTİ TALAŞUUGA UKUKTARI COKPU?»"]);

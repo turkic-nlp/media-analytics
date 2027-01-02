@@ -1,0 +1,1 @@
+TNMA.put("archive-2020-07",[["Ел ішінде әңгіме жатсын ба, бірінен екіншісіне жетіп, одан көпке тарап кете барады.","https://aqiqat.kazgazeta.kz/news/el-zhane-elbasy",0,25,8,0,0,0,31],["ЕЛОРДА – ҚАЗАҚ ӨРКЕНИЕТІНДЕГІ ЖАҢА БЕТБҰРЫС","https://aqiqat.kazgazeta.kz/news/article11226-elorda--qazaq-orkenietindegi-zhanha-betburys",0,25,11,0,0,0,31]]);

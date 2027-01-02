@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2012-09",["Akırkı ubaktarda mektepterde okuuçulardın biri-birine üstömdük casoosu, akça talap kıluuga baylanışkan…","Akırkı uçurda din tarmagı sayasattaşıp, sayasatçılar dinge aralaşıp, aytor, bul caatta da korruptsiya degeniñ…","Kırgızstandagı cumuşsuzduk kalktı bötön cerden cumuş izdöögö macbur kılıp, cıl sayın miñdegen…"]);

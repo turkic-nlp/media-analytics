@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2019-03",[0,0,"Başqortostanıbızzıñ ber bıuatlıq yubileyın qarşılağanda ütkändärze barlau zarur.Respublikabız tözölöüzeñ täüge…","Başqortostan Respublikahına 100 yıl tulğan köndärzä sänğät,mäzäniät ölkähendäge tarixi yulıbızğa bayqau yahap…"]);

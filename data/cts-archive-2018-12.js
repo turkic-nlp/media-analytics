@@ -1,0 +1,1 @@
+TNMA.put("cts-archive-2018-12",["Ölköbüzdün şaarlarında dekabr ayının başınan tarta Cañı cılga dayardanuu küç alat.","Kıtayda azçılıktı tüzgön uluttarga karata kısım bolup catkanı köptön beri aytılıp kelet.","2-dekabr künü Calal-Abad oblusunun Çatkal rayonuna karaştuu Terek-Say ayılının 14 turgunu oblustuk içki…"]);
